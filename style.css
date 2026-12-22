@@ -594,6 +594,7 @@ dialog.working { width: min(32rem, calc(100vw - 2rem)); padding: 1.25rem; border
   background: var(--surface); color: var(--ink); }
 dialog.working::backdrop { background: rgb(0 0 0 / .6); }
 dialog.working h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+dialog.working .leaving-acts { flex-wrap: wrap; margin-top: 1rem; }
 .pop-msg { margin: 0 0 .5rem; font-size: 1rem; overflow-wrap: anywhere; }
 .pop-msg.bad { color: var(--bad); font-weight: 600; }
 .pop-msg.good { color: var(--ok); }

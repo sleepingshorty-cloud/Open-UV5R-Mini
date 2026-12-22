@@ -47,7 +47,12 @@
     <strong>Highly experimental fork.</strong> Credit for Open UV-5R Mini goes to
     <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND and contributors</a>.
     For regular use, choose the <a href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">original flasher</a>.
-    <a href="index.html">Test features</a> · <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Report results in this fork</a>
+    <a href="index.html">Test features</a>
+    <p>Share results on the relevant upstream PR with your fork build ID.
+      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85">#85 Recovery</a> ·
+      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/139">#139 TX power</a> ·
+      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/141">#141 Audio, squelch and TX light</a> ·
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Fork-specific issues</a></p>
   </aside>
   <p class="intro">Pick your radio, the apps and the features you want, build the firmware right here in the browser, and flash it to the radio
     over a K1 programming cable. The compiler runs on this page, so nothing is uploaded anywhere and your stock file
@@ -231,7 +236,8 @@
       </div>
       <details class="rescue" id="recovery" hidden>
         <summary>Experimental recovery after 0x88 · NRFB V0.05 only</summary>
-        <p>Only for a failed full update on HW V1.7. Leave the affected radio in its waiting loader.
+        <p>After a full 0x88 failure on a checked Open build, the result dialog offers <b>Retry with recovery</b>.
+        Use this manual option for an earlier failure on HW V1.7. Leave the affected radio in its waiting loader.
         Use the original stock file in step 1 and a normal Open build or its .ufw above. Keep the tab visible.
         This option waits up to 30 seconds at 9600 baud. It never starts a fresh update.</p>
         <p>The loader checks the application and stops before the retained resources. This leaves 436 bytes

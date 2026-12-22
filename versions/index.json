@@ -1,7 +1,7 @@
 {
  "repo": "sleepingshorty-cloud/Open-UV5R-Mini",
- "head": "29042c001e24463f2b2118f2b62261b567b245b9",
- "built": "29042c0",
+ "head": "268596ac706980fa67cb240d0903df7959c9b53d",
+ "built": "268596a",
  "toolchain": "9269a36c",
  "toolchains": [
   "9269a36c"
@@ -12,10 +12,10 @@
  ],
  "commits": [
   {
-   "sha": "29042c001e24463f2b2118f2b62261b567b245b9",
+   "sha": "268596ac706980fa67cb240d0903df7959c9b53d",
    "date": "2026-12-22",
-   "time": 1797939524,
-   "subject": "web: publish a single experimental build and five radio tools",
+   "time": 1797940946,
+   "subject": "web: direct test results to the relevant upstream pull requests",
    "branches": [
     "main"
    ],
