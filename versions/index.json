@@ -1,7 +1,7 @@
 {
  "repo": "sleepingshorty-cloud/Open-UV5R-Mini",
- "head": "268596ac706980fa67cb240d0903df7959c9b53d",
- "built": "268596a",
+ "head": "c1026dec779805cc00d6d07a169acd23402d71e7",
+ "built": "c1026de",
  "toolchain": "9269a36c",
  "toolchains": [
   "9269a36c"
@@ -12,10 +12,10 @@
  ],
  "commits": [
   {
-   "sha": "268596ac706980fa67cb240d0903df7959c9b53d",
+   "sha": "c1026dec779805cc00d6d07a169acd23402d71e7",
    "date": "2026-12-22",
-   "time": 1797940946,
-   "subject": "web: direct test results to the relevant upstream pull requests",
+   "time": 1797942181,
+   "subject": "flasher: ask users to acknowledge the risk of hardware recovery",
    "branches": [
     "main"
    ],
