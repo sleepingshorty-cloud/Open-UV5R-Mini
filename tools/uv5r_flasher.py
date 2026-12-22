@@ -116,15 +116,15 @@ STOCK_UPDATE_CODE = [
 # the app area and the update loader's slot of its kind, never the rest of PRCT or VM (KINDS[*]['writes']).
 OUR_MARKER = b'OPENUV5R-UPDATE-MODE/1 writes='
 RESCUE_WARNING = (
-    "WARNING: this image's cable update mode has not been proven on a radio. If it does not work, this radio can NOT "
-    "be flashed again over the cable. The only way back is to open the case and use the ROM USB rescue mode: wires "
-    "soldered to the G, M and P pads, a USB key sender (an ESP32 with tools/jl_usbkey) and a full backup of this "
-    "radio's flash made beforehand (docs/TESTING.md, roadmap 1.8). Without all of that, do not continue.")
-CONFIRM_PHRASE = 'I CAN OPEN THE CASE'
+    'Flashing experimental firmware may render your radio unusable. Cable updates have succeeded on physical radios. '
+    'Recovery over the programming cable may be possible, including for some NRFB V0.05 failures (0x88). '
+    'Severe failures may require opening the radio and using hardware recovery tools. '
+    'We strongly recommend a full flash backup of this radio before flashing.')
+CONFIRM_PHRASE = 'I ACCEPT THE RISK'
 
 
 def update_mode_status(app, stock_app, allowed=None, kind='nrf'):
-    """('stock' | 'ours' | 'none', detail). 'ours' still needs the rescue warning: not proven on a radio.
+    """('stock' | 'ours' | 'none', detail). 'ours' requires acknowledgement of the recovery risk.
     allowed: the windows our marker may name (default KINDS[kind]['writes']; tools/mkufw.py passes its kind's).
     kind: which radio's marker windows and stock app the app is read against (web/lib/ufw.js updateModeStatus)."""
     if not app:
@@ -149,7 +149,7 @@ def update_mode_status(app, stock_app, allowed=None, kind='nrf'):
         bad = [w for w in wins if len(w) != 2 or not any(lo <= w[0] < w[1] <= hi for lo, hi in lim)]
         if not wins or bad:
             return 'none', 'its update mode may write outside the app and loader slot: %s' % spec
-        return 'ours', 'Open-UV5R update mode (writes %s); not proven on a radio' % spec
+        return 'ours', 'Open-UV5R update mode (declared write ranges %s)' % spec
     return 'none', 'MISSING: a radio running this could not be flashed again over the cable'
 
 
@@ -1056,7 +1056,7 @@ def cli(a):
         print('NRFB %s: use this only on a radio that shipped with stock %s (MENU > Radio Info, before the first '
               'flash). The other version\'s file leaves the radio unable to start.' % (KINDS[k]['stockName'],
                                                                                  KINDS[k]['stockName']))
-        print('NRFB: our firmware has run on one radio so far. Charge the battery and keep the cable in until it '
+        print('NRFB: charge the battery and keep the cable in until it '
               'restarts. Never put this file on an NRF radio: their internal flash layouts differ by 4 KB.')
     if a.port == 'emu':
         radio = EmuRadio(stock, k)
@@ -1279,7 +1279,7 @@ def gui():
         else:
             dev = port.split()[0]
             if needs_rescue_warning(state.get('checks', [])) and not messagebox.askyesno(
-                    'Not recoverable over the cable', RESCUE_WARNING + '\n\nContinue anyway?', icon='warning',
+                    'Firmware recovery risk', RESCUE_WARNING + '\n\nContinue anyway?', icon='warning',
                     default='no'):
                 return
             if not messagebox.askyesno('Flash a real radio', (

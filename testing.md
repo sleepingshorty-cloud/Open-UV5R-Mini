@@ -2,6 +2,8 @@
 
 ## Experimental fork
 
+- [ ] With a checked Open build, confirm that Flash and manual recovery stay disabled until the hardware recovery risk is acknowledged. Check that the warning recommends a full backup. Stop before choosing a port.
+
 - [ ] Build at the fork's flash page. Record the hardware, original version and build ID. Confirm normal boot and cable update mode on the combined build.
 - [ ] Install the five optional tools from Apps. Save each voice profile, reboot, then compare with ORIGINAL.
 - [ ] Check FILTERTEST+ at low volume, save with 5, select FM+FILTER and return to normal FM.

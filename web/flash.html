@@ -71,12 +71,9 @@
       <p><b>Flashing can leave the radio unusable.</b> This combined build has only been checked on a PC and in emulation.
         Before using the reduced TX presets on air, check power and harmonics into a rated load.
         See the <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">measurements and limitations</a>.</p>
-      <p>The cable update mode lives in the app: it's our code that looks for <span class="upd-key">PTT-A</span> + <kbd>=</kbd> at power-on, not a
-        boot loader. So if a build crashes before it gets that far, you can't flash the radio over the cable any more.
-        Getting it back then means opening the case and using the chip's ROM mode, with wires on the G, M and P pads,
-        an ESP32 sending the keys, and a full flash backup you made beforehand
-        (<a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">TESTING.md</a> walks
-        through it).</p>
+      <p>At power-on, the firmware core checks for <span class="upd-key">PTT-A</span> + <kbd>=</kbd> before starting the main system.
+        If neither the cable update mode nor a waiting loader responds, recovery may require opening the radio.
+        See the <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">backup and recovery guide</a>.</p>
       <p>Transmit stays inside the amateur bands unless you change TX LOCK. Only transmit where you're licensed to.</p>
     </div>
   </section>
@@ -218,9 +215,10 @@
         <li>Press <b>Flash</b> and pick the cable's port.</li>
       </ol>
       <div id="rescue" class="rescue" hidden>
+        <p><strong>Firmware recovery risk</strong></p>
         <p id="rescue-text"></p>
-        <label class="ack"><input type="checkbox" id="confirm" autocomplete="off"> I can open the case and recover this radio through
-          the ROM rescue mode, and I have a full flash backup of it.</label>
+        <label class="ack"><input type="checkbox" id="confirm" autocomplete="off" aria-describedby="rescue-text">
+          I understand the risks and accept that hardware recovery may be necessary if flashing fails.</label>
       </div>
       <div id="nrfb-risk" class="rescue" hidden>
         <p><b>NRFB has been tried by fewer people than NRF.</b> If the update mode no longer starts, recovery over the cable may be impossible.

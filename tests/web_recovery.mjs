@@ -2,8 +2,21 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { makeRecovery } from '../web/lib/recovery.js';
-import { jlCrypt } from '../web/lib/ufw.js';
+import { jlCrypt, needsRescueWarning, updateModeStatus } from '../web/lib/ufw.js';
 import { flashRadio, frame, CMD_BAUD, CMD_LENGTH, CMD_DATA, CMD_RESULT } from '../web/lib/flasher.js';
+
+// The warning depends on the detected Open marker, even if its description changes.
+const encoder = new TextEncoder();
+const stockApp = encoder.encode('stock');
+for (const [kind, ranges] of [['nrf', 'A000-7B000,FA000-FE000'], ['nrfb05', 'A000-7B000,F9000-FD000']]) {
+  const [mode, detail] = updateModeStatus(encoder.encode('OPENUV5R-UPDATE-MODE/1 writes=' + ranges + ';'), stockApp, kind);
+  assert.equal(mode, 'ours');
+  assert.equal(needsRescueWarning([['Update mode', true, detail]]), true);
+  const [stockMode, stockDetail] = updateModeStatus(stockApp, stockApp, kind);
+  assert.equal(stockMode, 'stock');
+  assert.equal(needsRescueWarning([['Update mode', true, stockDetail]]), false);
+  assert.equal(updateModeStatus(encoder.encode('OPENUV5R-UPDATE-MODE/1 writes=0-FFFFF;'), stockApp, kind)[0], 'none');
+}
 
 const image = new Uint8Array(0x7b200);
 const hdr = Buffer.alloc(0x40), rec = Buffer.alloc(0x50);
