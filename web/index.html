@@ -61,8 +61,8 @@ section.block { padding: 2.2rem 0; border-bottom: 1px solid var(--rule) }
       <h1>Open UV-5R Mini</h1>
       <p><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND’s repository</a> is the home of Open UV-5R Mini.
         Full credit for the project, firmware and browser tools goes to MegaTheLEGEND and the contributors.</p>
-      <p>This fork gives volunteers a place to try proposed changes and report results.
-        We collect feedback here and offer tested changes to the main project for review.</p>
+      <p>This fork gives volunteers a place to try proposed changes and report results.</p>
+      <p>The goal of this fork is to support upstream development through real-world testing, not to establish a competing firmware project.</p>
       <div class="actions"><a class="main" href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">Original flasher ↗</a>
         <a href="flash.html">Experimental flasher</a></div>
     </div>
@@ -75,6 +75,8 @@ section.block { padding: 2.2rem 0; border-bottom: 1px solid var(--rule) }
     <h2>What you can test</h2>
     <p>Install the experimental system first. The power levels, squelch menu and TX light are built in.
       Choose the optional editors on the <a href="remote.html#apps">Apps page</a>. Screens below come from the emulator.</p>
+    <p>Share results for the EQs, RX TUNER, SQL LEVELS and TX LIGHT on
+      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/141">upstream PR #141</a>.</p>
     <div class="grid">
       <article><img src="apps/pictures/miceq.png" alt="MIC EQ with Clear selected">
         <h3>MIC EQ</h3><p>Shape transmitted speech. Press MENU to save a profile that stays active after closing the editor.</p></article>
@@ -93,23 +95,28 @@ section.block { padding: 2.2rem 0; border-bottom: 1px solid var(--rule) }
   <section class="block">
     <h2>Power on 2 m and 70 cm</h2>
     <p>Hold 6 to cycle through three reduced presets and calibrated HIGH (P). The transmit frequency selects the band.
-      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER.md">TX POWER+</a> is an optional editor.</p>
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER.md">TX POWER+</a> is an optional editor.
+      Share power measurements on <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/139">upstream PR #139</a>.</p>
     <p><strong>Check output and harmonics into a rated load before on-air use.</strong>
       At 145 MHz the second harmonic was stronger on L than on H. At 435 MHz the lower presets gave inconsistent readings.
       See the <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">measurements and limitations</a>.</p>
   </section>
   <section class="block">
     <h2>NRFB V0.05 recovery after 0x88</h2>
-    <p>Only for original V0.05 hardware V1.7 with a waiting loader and a log showing all 960 blocks followed by 0x88.
-      This separate option in step 4 changes what the loader verifies. Retained resources can still be damaged.
-      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md">Read the recovery notes first.</a></p>
+    <p>For an original NRFB V0.05 radio on hardware V1.7, the flasher can offer <strong>Retry with recovery</strong>
+      after all 960 blocks and a final 0x88. Keep the radio powered and connected. One click authorizes a single
+      retry with the same files and port. The loader skips retained resources, which can still be damaged.</p>
+    <p><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md">Recovery notes</a>
+      · <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85">Share recovery results on upstream PR #85</a></p>
   </section>
   <section class="block">
     <h2>Before trying a build</h2>
     <p>This combined build has been checked on a PC and in emulation. Flashing can leave the radio unusable
       and may require opening it for recovery. Use the original flasher for regular project builds.</p>
-    <p><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues/new/choose">Report a test in this fork</a> with the model, original firmware, hardware version,
-      build ID and steps. Remove personal data from logs. Keep stock firmware and backups private.</p>
+    <p>When commenting upstream, mention that you used this fork. Include your model, original firmware, hardware version,
+      build ID and result. For FILTERTEST+, the browser retry prompt or other fork-specific issues,
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues/new/choose">report here</a>.
+      Remove personal data from logs. Keep stock firmware and backups private.</p>
   </section>
 </div>
 </main>

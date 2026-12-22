@@ -43,6 +43,8 @@ assert 'newerOurs(' not in (site / 'apps.js').read_text(encoding='utf-8')
 for page in ('index.html', 'flash.html', 'remote.html'):
     text = (site / page).read_text(encoding='utf-8')
     assert 'github.com/MegaTheLEGEND/Open-UV5R-Mini' in text and meta['repo'] + '/issues' in text
+    for pr in (85, 139, 141):
+        assert f'https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/{pr}"' in text, (page, pr)
     for target in re.findall(r'(?:href|src)="([^"#?]+)', text):
         if not target.startswith('https://'):
             assert (site / target).is_file(), target

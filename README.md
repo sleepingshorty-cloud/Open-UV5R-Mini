@@ -4,7 +4,9 @@
 All credit for creating and maintaining Open UV-5R Mini, its firmware and its browser tools goes to MegaTheLEGEND and the contributors.
 For regular builds, use the [original flasher](https://megathelegend.github.io/Open-UV5R-Mini/flash.html) and follow the [main project documentation](https://github.com/MegaTheLEGEND/Open-UV5R-Mini#readme).
 
-This highly experimental fork lets volunteers test proposed changes together. Please report results here so the main maintainer can review the findings in one place. Changes that prove useful will be offered upstream. The maintainer decides what goes into the main project.
+This highly experimental fork lets volunteers test proposed changes together. The main project maintainer decides which changes to adopt.
+
+The goal of this fork is to support upstream development through real-world testing, not to establish a competing firmware project.
 
 [Feature overview](https://sleepingshorty-cloud.github.io/Open-UV5R-Mini/) · [Experimental flasher](https://sleepingshorty-cloud.github.io/Open-UV5R-Mini/flash.html) · [Test apps](https://sleepingshorty-cloud.github.io/Open-UV5R-Mini/remote.html#apps) · [Feedback](https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues)
 
@@ -35,13 +37,20 @@ Use desktop Chrome or Edge with a K1 programming cable. The browser builds the f
 
 ### Recovery after 0x88
 
-For an **original NRFB V0.05, HW V1.7** still answering the UART loader after all 960 blocks and a final 0x88, see the [recovery notes](docs/NRFB05-RECOVERY.md). The experimental flasher offers a separate confirmation in step 4. A black screen alone is insufficient to identify this failure. The workaround changes verification coverage and leaves the retained resources in place.
+On an **original NRFB V0.05, HW V1.7**, the flasher can offer **Retry with recovery** when a checked Open build fails with 0x88 after all 960 blocks. Leave the radio powered and connected. One click authorizes one recovery attempt with the same files and cable port. Close dismisses the offer. If the failure happened earlier, see the [manual recovery option in step 4](docs/NRFB05-RECOVERY.md#browser). The workaround changes verification coverage and leaves the retained resources in place.
 
 ## Feedback and development
 
-[Open a test report in this fork](https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues/new/choose). Include the radio model, original firmware, hardware revision, test build ID, settings, steps and actual result. Remove identifying information from logs. Never upload stock firmware or a radio backup.
+If you tested a proposed change, share a short result on the relevant upstream pull request. Mention that you used this combined fork and include the build ID.
 
-The integration includes the proposals for [cable recovery](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85), [power levels](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/139) and [audio, squelch and display controls](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/141).
+| What you tested | Upstream discussion |
+| --- | --- |
+| NRFB V0.05 recovery after 0x88 | [PR #85 · Cable recovery](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85) |
+| L, M, H and P on 2 m and 70 cm | [PR #139 · TX power levels](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/139) |
+| MIC EQ, RX EQ, RX TUNER, SQL LEVELS or TX LIGHT | [PR #141 · Audio, squelch and display controls](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/141) |
+
+For FILTERTEST+, the browser retry prompt, or problems specific to the combined build, [open a report in this fork](https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues/new/choose). Include the model, original firmware, hardware revision, build ID, settings, steps and actual result. Remove identifying information from logs. Never upload stock firmware or a radio backup.
+
 The [hardware checklist](testing.md#experimental-fork) tracks what remains to be verified on this combined build.
 
 [Build instructions](docs/BUILDING.md) · [Publishing this test site](docs/TEST-SITE.md) · [Third-party credits](docs/THIRD-PARTY.md) · [Licence and credit conditions](LICENSE.md)
