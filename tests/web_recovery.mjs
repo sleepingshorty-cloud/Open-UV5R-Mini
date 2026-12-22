@@ -31,8 +31,9 @@ async function attempt(packets, success, writes) {
     write(b) { sent.push(b[4]); },
     setBaud() { assert.fail('loader recovery must stay at 9600'); }
   };
-  const [ok, message] = await flashRadio(link, image, { recovery: true, replyDelay: 0 });
+  const [ok, message, offer] = await flashRadio(link, image, { recovery: true, replyDelay: 0 });
   assert.equal(ok, success, message);
+  assert.ok(!offer, 'never suggest a second recovery');
   assert.equal(sent.length, writes);
 }
 await attempt([], false, 0);
@@ -40,6 +41,7 @@ await attempt([hello, length], false, 1);
 await attempt([...start, frame(CMD_LENGTH, [0, 0, 7, 0])], false, 3);
 await attempt([...start, length, read(0x7b000), done], false, 6);
 const blocks = Array.from({ length: 960 }, (_, i) => read(0x7b000 - 512 * i));
+await attempt([...start, length, ...blocks, frame(CMD_RESULT, [0x88])], false, 965);
 // An impossible inbound length must not stall parsing of the next valid frame.
 await attempt([Uint8Array.of(0xaa, 0x55, 0xff, 0xff), ...start, length, ...blocks, done], true, 965);
 console.log('Recovery session, input resynchronisation and refusal cases passed.');

@@ -8,6 +8,7 @@
 - [ ] Combine NAME + FREQ on both sides with TX LIGHT, then restart and verify both. Check manual SQL on two channels sharing a level.
 - [ ] Into a rated load, check all four levels on both bands. Record unwanted emissions and the whole measurement setup.
 - [ ] Only on an already affected NRFB V0.05 radio with a full 0x88 log, test the [browser recovery](docs/NRFB05-RECOVERY.md). Keep both logs and check boot and resource use.
+- [ ] If a normal NRFB V0.05 update ends in 0x88 after all 960 blocks, confirm that the browser waits for consent, reuses the same port and keeps both attempts in one log.
 
 What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a box when it works; write what happened next to it when it doesn't. How to flash, and the risks: [docs/TESTING.md](docs/TESTING.md).
 

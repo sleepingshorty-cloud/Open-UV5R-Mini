@@ -10,19 +10,31 @@ V0.04 from V0.05 or authenticate the loader already on the radio.
 
 In the [experimental flasher](https://sleepingshorty-cloud.github.io/Open-UV5R-Mini/flash.html),
 choose hardware V1.7 and the original **NRFB V0.05**. Supply an unmodified matching
-stock file. Build Open or load a normal, checked Open V0.05 UFW. In step 4, expand
+stock file. Build Open or load a normal, checked Open V0.05 UFW.
+
+**If this flash just failed**, keep the same radio powered and connected. After
+all 960 blocks and a final 0x88, the browser checks the recovery image and offers
+**Retry with recovery**. Click once to authorize one attempt on the same port.
+**Close** or Escape dismisses the offer. The byte log includes both attempts.
+If the cable disconnects or the selected image changes, the offer expires.
+There is no automatic write or repeat after a failed recovery.
+
+**If the failure happened earlier**, in step 4 expand
 **Experimental recovery after 0x88** only if the failed log shows all 960 blocks
 and the loader is still waiting. Review all confirmations. Use **Choose port and recover**.
 The browser prepares the change in memory and listens for the loader for up to 30 seconds.
 On an error, stop and save the log. Never power off during a write.
 
-The workaround excludes 436 bytes of retained resources from this verification.
-Those bytes remain on the device. It cannot repair their contents or guarantee a boot.
+The loader excludes the last 436 bytes sent and skips the retained resources
+in this verification pass. Recovery cannot repair those resources or guarantee a boot.
 The normal Flash button and the downloaded UFW keep the normal verification path.
+
+Share results for the recovery method on [upstream PR #85](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85).
+Report problems with the browser prompt in the [fork](https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues).
 
 ## Reproduce on a PC
 
-Use Python 3.10+ and Node.js. The first two commands can run without any
+Use Python 3.10+ and Node.js. The first three commands can run without any
 firmware files. For the image tests, supply the original stock V0.05 file
 and an ordinary Open V0.05 UFW, for example from `make ufw-nrfb05`.
 The last command uses only the protocol emulator.
@@ -30,6 +42,7 @@ The last command uses only the protocol emulator.
 ```sh
 python tests/nrfb05_recovery.py
 node tests/web_flasher_result.mjs
+node tests/web_recovery.mjs
 python tests/nrfb05_recovery.py firmware/stock-nrfb-v0.05-hw1.7.ufw build/open-uv5r-mini-nrfb-v0.05.ufw
 python tools/uv5r_flasher.py --cli --radio nrfb05 --recover-nrfb05 --port emu --stock firmware/stock-nrfb-v0.05-hw1.7.ufw --firmware build/open-uv5r-mini-nrfb-v0.05.ufw
 ```

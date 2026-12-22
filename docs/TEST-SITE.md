@@ -17,6 +17,7 @@ The inherited upstream Pages workflow expects a different publishing setup.
 
 ```sh
 make check
+node tests/web_flasher_result.mjs
 node tests/web_recovery.mjs
 node tests/filtertest_host.mjs
 python web/tools/mksite.py --toolchain-wasm /path/to/wasm/out --llvm-release /path/to/pi32v2-llvm -o build/test-site
