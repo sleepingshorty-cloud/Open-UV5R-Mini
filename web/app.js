@@ -9,6 +9,7 @@ import { remember } from './lib/buildcache.js';
 import { roomOfVersion, appBySwitch, appPicture, appText, modulesOfVersion } from './lib/appinfo.js';
 import { working } from './lib/working.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
+import { makeRecovery } from './lib/recovery.js';
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
@@ -192,23 +193,10 @@ function setPatch(p) {
 }
 
 // --- 2. version and features
-function short(c) { return c.sha.slice(0, 7); }
-function trim(t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; }
 function renderVersions(selected) {
-  const sel = $('ver'); sel.textContent = '';
-  const group = (label, rows) => {
-    if (!rows.length) return;
-    const g = document.createElement('optgroup'); g.label = label;
-    for (const [value, text] of rows) g.append(new Option(text, value));
-    sel.append(g);
-  };
-  const bySha = Object.fromEntries(index.commits.map(c => [c.sha, c]));
-  group('Releases', index.releases.map(r => [r.sha, `${r.tag} · ${r.date}`]));
-  group('Branches', index.branches.map(b => index.commits.find(c => (c.tips || []).includes(b)))
-    .filter(Boolean).map(c => [c.sha, `${c.tips.join(', ')} · ${short(c)} · ${c.date}`]));
-  group('Recent commits', index.commits.map(c => [c.sha, `${short(c)} · ${c.date} · ${trim(c.subject, 60)}`]));
-  if (selected && !bySha[selected]) group('From GitHub', [[selected, `${selected.slice(0, 7)} · ${version ? version.date + ' · ' + trim(version.subject, 60) : ''}`]]);
-  sel.value = selected || '';
+  const select = $('ver');
+  select.replaceChildren(new Option('Experimental · ' + selected.slice(0, 7), selected));
+  select.disabled = true;
 }
 async function pickVersion(ref) {
   msg($('ver-msg'), 'Loading ' + ref.slice(0, 40) + '...');
@@ -216,7 +204,6 @@ async function pickVersion(ref) {
   try {
     const v = await loadVersion(BASE, index, ref, s => msg($('ver-msg'), s));
     version = v; feats = v.features;
-    try { localStorage.setItem('uv5r-version', defaultSha(index) + ' ' + v.sha); } catch { /* private window */ }
     renderVersions(v.sha);
     const rel = index.releases.find(r => r.sha === v.sha);
     const tips = (index.commits.find(c => c.sha === v.sha)?.tips || []);
@@ -231,8 +218,6 @@ async function pickVersion(ref) {
   state.bin = null; state.img = null; state.checks = null;
   renderFeatures(); applyHw(); showChecks(); refresh();
 }
-$('ver').addEventListener('change', e => pickVersion(e.target.value));
-$('ver-form').addEventListener('submit', e => { e.preventDefault(); const r = $('ver-ref').value.trim(); if (r) pickVersion(r); });
 
 const DEPS = {     // shown as hints; the Makefile's own overrides apply in the build (make.js)
   ENABLE_SCREEN_TEST: [['ENABLE_CHIRP', 1]],
@@ -521,8 +506,18 @@ $('ack-nrfb').addEventListener('change', refresh);
 $('ack').addEventListener('change', refresh);
 $('confirm').addEventListener('change', refresh);
 
-$('b-flash').addEventListener('click', async () => {
+function canRecover() {
+  return picked('hw') === '17' && state.variant === 'nrfb05' && state.source !== 'stock' && needsRescueWarning(state.checks || []);
+}
+$('b-flash').addEventListener('click', () => startFlash(false));
+$('b-recovery').addEventListener('click', () => startFlash(true));
+$('ack-recovery').addEventListener('change', refresh);
+async function startFlash(recovery) {
   if (!flashAllowed()) return;
+  if (recovery && (!canRecover() || !$('ack-recovery').checked ||
+      !confirm('Experimental recovery writes firmware. Confirm original NRFB V0.05 HW V1.7, a previous full 960-block failure with 0x88, and a waiting loader. Continue?'))) return;
+  const {img, stock, patch} = state;
+  $('ack-recovery').checked = false;
   const log = logTo($('flash-log'));
   $('flash-log').textContent = '';
   state.trace = []; state.cancel = false; state.flashing = true; refresh();
@@ -531,24 +526,31 @@ $('b-flash').addEventListener('click', async () => {
   let link, last = ['Stopped.', 'bad'];
   try {
     const port = await navigator.serial.requestPort();
+    const image = recovery ? await makeRecovery(stock, patch, img) : img;
+    if (recovery) state.trace.push('Experimental NRFB V0.05 recovery · SHA-256 ' + await sha256(image));
     link = new WebSerialLink(port);
+    link.recovery = recovery;
+    if (recovery) link.report = line => state.trace.push(line);
     await link.open(APP_BAUD);
-    const [ok, text] = await flashRadio(link, state.img, {
+    const [ok, text] = await flashRadio(link, image, {
+      recovery,
       log: show, progress: p => { $('progress').value = p; working.progress(p, 1); }, cancelled: () => state.cancel,
       trace: l => state.trace.push(l),
       updateKey: document.querySelector('input[name=hw]:checked')?.value === 'other' ? 'PTT-B' : 'PTT-A',
     });
     log((ok ? 'OK: ' : 'NOT DONE: ') + text);
+    if (recovery) state.trace.push(text);
     last = [(ok ? 'OK: ' : 'NOT DONE: ') + text, ok ? 'good' : 'bad'];
   } catch (e) {
     log('Stopped: ' + e.message);
     last = ['Stopped: ' + e.message, 'bad'];
-    if (/open/i.test(e.message)) log('Another program probably has the cable port open (CHIRP, a serial monitor, another flasher, or this page in a second tab). Close it and press Flash again.');
+    if (recovery) state.trace.push(last[0]);
+    if (/open.*port|port.*open/i.test(e.message)) log('Close other programs using the cable port before trying to open it again.');
   }
   if (link) await link.close();
   working.end(...last);
   state.flashing = false; refresh();
-});
+}
 $('b-cancel').addEventListener('click', () => { state.cancel = true; });
 $('b-dl-trace').addEventListener('click', () => download(state.trace.join('\n') + '\n', 'flash-log.txt', 'text/plain'));
 
@@ -606,7 +608,11 @@ function refresh() {
   $('ver').disabled = state.building;
   $('b-dl-bin').disabled = !state.bin;
   $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
-  $('b-flash').disabled = !flashAllowed();
+  $('recovery').hidden = state.variant !== 'nrfb05';
+  if (!canRecover() || !state.img || state.img !== state.confirmedImage) $('ack-recovery').checked = false;
+  state.confirmedImage = state.img;
+  $('b-flash').disabled = !flashAllowed() || $('ack-recovery').checked;
+  $('b-recovery').disabled = !flashAllowed() || !canRecover() || !$('ack-recovery').checked;
   $('b-cancel').disabled = !state.flashing;
   $('b-dl-trace').disabled = !state.trace.length;
   const s = $('serial-msg');
@@ -639,12 +645,7 @@ function status() {
   meta = await fetch(BASE + 'meta.json').then(r => r.json());
   $('build-id').textContent = meta.build;
   index = await loadIndex(BASE);
-  let start = defaultSha(index);
-  // the version chosen last time, unless a newer release came out since: then the newest
-  try { const [newest, s] = (localStorage.getItem('uv5r-version') || '').split(' '); if (s && newest === start) start = s; } catch { /* */ }
-  const asked = new URLSearchParams(location.search).get('version');   // ?version=<hash, branch or tag>
-  await pickVersion(asked || start);
-  if (!version && (asked || start) !== defaultSha(index)) await pickVersion(defaultSha(index));
+  await pickVersion(defaultSha(index));
 })();
 
 $('phone-note').hidden = 'serial' in navigator;

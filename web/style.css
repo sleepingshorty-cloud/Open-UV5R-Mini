@@ -147,7 +147,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
 .howto li { margin: .25rem 0; }
 .rescue { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 4px; padding: .8rem .9rem; margin: .8rem 0; }
 .rescue p { margin: 0 0 .6rem; }
-.rescue input { display: block; margin-top: .35rem; width: 100%; max-width: 20rem; font: .95rem var(--f-mono);
+.rescue input:not([type="checkbox"]) { display: block; margin-top: .35rem; width: 100%; max-width: 20rem; font: .95rem var(--f-mono);
   padding: .4rem .5rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--ink); }
 .ack { display: flex; gap: .55rem; align-items: start; margin: .6rem 0; }
 .ack input { margin-top: .3rem; }

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Open UV-5R Mini Apps, Remote and Tools</title>
+<title>Experimental · Open UV-5R Mini Apps, Remote and Tools</title>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="img/app-180.png">
-<meta name="apple-mobile-web-app-title" content="UV-5R Mini">
+<meta name="apple-mobile-web-app-title" content="Mini Test">
 <meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
 <style>
@@ -173,7 +173,7 @@
 <header class="top">
   <div class="wrap top-row">
     <div>
-      <p class="brand">Open UV-5R Mini</p>
+      <p class="brand">Open UV-5R Mini · Test fork</p>
       <h1 id="page-h">Apps</h1>
     </div>
     <div class="conn-bar">
@@ -187,12 +187,18 @@
       <a href="remote.html#apps" id="n-apps">Apps</a>
       <a href="remote.html#tools" id="n-tools">Tools</a>
       <a href="remote.html#make" id="n-make" class="wide-only">Make</a>
-      <a href="wiki/index.html">Wiki</a>
-      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
+      <a href="https://megathelegend.github.io/Open-UV5R-Mini/wiki/index.html">Wiki</a>
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">Fork</a>
     </nav>
   </div>
 </header>
 <main class="wrap">
+  <aside class="note lab-notice">
+    <strong>Highly experimental fork.</strong> Credit for Open UV-5R Mini goes to
+    <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND and contributors</a>.
+    For regular use, choose the <a href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">original flasher</a>.
+    <a href="index.html">Test features</a> · <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Report results in this fork</a>
+  </aside>
 <aside id="install" class="install" hidden>
   <p id="i-text"></p>
   <div><button id="i-yes" type="button" class="primary">Install</button><button id="i-no" type="button">Not now</button></div>
@@ -212,6 +218,8 @@
   <p id="rmsg" class="msg"></p>
 
   <section id="p-apps" role="tabpanel" aria-labelledby="t-apps">
+    <p class="small">For these five test apps, install the matching <a href="flash.html">experimental system</a> first.
+      Hold 6 for the four power levels. TX POWER+ is an optional editor. <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">Read the RF measurements</a> before transmitting.</p>
     <details class="small help"><summary>Help</summary>
       <p>Everything you can put on the radio. A radio that never had our firmware needs a <a href="flash.html">full flash</a>
         first; its first apps are picked there.</p>
@@ -511,10 +519,10 @@
 </nav>
 <div class="more-sheet" id="more-sheet" hidden>
   <a href="#make">Make an app</a>
-  <a href="wiki/index.html">Wiki</a>
+  <a href="https://megathelegend.github.io/Open-UV5R-Mini/wiki/index.html">Wiki</a>
   <a href="flash.html">Build and flash</a>
   <a href="index.html">About</a>
-  <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
+  <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">Fork</a>
 </div>
 <div class="sheet-back" id="sheet-back" hidden></div>
 <button type="button" id="focus-exit" aria-label="Leave full screen">&times;</button>

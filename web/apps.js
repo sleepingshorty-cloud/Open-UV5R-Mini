@@ -7,7 +7,7 @@ import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
 import { roomOf, verText, systemOf, sectorSum, headOf } from './lib/patch.js';
-import { loadOurs, newerOurs, ourRows, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
+import { loadOurs, ourRows, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
 import { buildOwn, withApp } from './lib/ownbuild.js';
 import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.js';
@@ -17,7 +17,6 @@ import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, co
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
-const DAY = 24 * 3600 * 1000;
 let link = null, have = null, index = null, market = null, version = null, busy = false, own = null, ours = [];
 let after = () => {};                    // what to do when the radio restarts (remote.js)
 let show = 'all', search = '';
@@ -438,32 +437,6 @@ const updateAll = () => run(async () => {
   await installAll(p);
 });
 
-// --- the radio's own UPDATE AVAILABLE screen, when it connects and the site has something newer
-// A radio of an older flash layout than the newest version's: only the cable takes it across.
-const CABLE = 'Needs one full cable update: PTT-A and = at power-on, then Build and flash.';
-async function offer() {
-  if (!index || !market) return;
-  if (have && market.versions.some(v => v.layout > have.layout)) { msg(CABLE, 'warn'); return; }
-  const p = pending(), { system: newer, ups, name } = p;
-  if (!newer && !ups.length) { msg(p.h ? 'The radio has the newest version.' : 'Connected.', 'good'); return; }
-  const before = sentBefore(), stuck = ups.filter(x => before.includes(sentKey(x)));
-  if (!newer && stuck.length === ups.length) {         // sent already, and the radio still has the old one: don't nag
-    msg(`${stuck.map(x => x.title).join(', ')}: sent before, the radio still has the old one. Try again.`, 'bad');
-    return;
-  }
-  let later = {};
-  try { later = JSON.parse(localStorage.getItem('uv5r-later') || '{}'); } catch { /* */ }
-  const what = [newer && `Version ${name} is out`, ups.length && `${ups.length} app${ups.length > 1 ? 's have' : ' has'} an update`].filter(Boolean).join(', ');
-  if (later[name] && Date.now() - later[name] < DAY) { msg(`${what}. You chose later on the radio today.`); return; }
-  msg(`${what}. Press MENU on the radio to install.`);
-  await askRadio(link, newer, ups.length, name, newsOf(p));
-  const l = link, r = await waitMenu(l, () => link === l && !busy, 90000);
-  if (r === 'no') { try { localStorage.setItem('uv5r-later', JSON.stringify({ [name]: Date.now() })); } catch { /* */ } msg('Later was chosen on the radio.'); }
-  if (link !== l || busy) return;
-  if (r !== 'go') { await bye(l); return; }
-  await run(() => installAll(p));
-}
-
 // --- start, link up, link down
 const ready = (async () => {
   try { index = await loadIndex(BASE); } catch { /* a bare copy of the site */ }
@@ -471,13 +444,6 @@ const ready = (async () => {
   try {
     const site = await loadOurs(BASE);
     ours = site.apps;
-    newerOurs(site).then(n => {          // the repository has newer ones: a moment later
-      if (!n) return;
-      const was = new Map(site.apps.map(a => [a.name, a.sum]));
-      ours = n.apps.map(a => ({ ...a, fresh: was.get(a.name) !== a.sum }));
-      render();
-      document.dispatchEvent(new Event('our-apps'));
-    });
     document.dispatchEvent(new Event('our-apps'));
   } catch { /* a bare copy of the site */ }
   const pick = market?.versions.find(v => v.release) || market?.versions[0] || null;
@@ -513,7 +479,7 @@ export async function connected(l, restarted) {
     return;
   }
   render();
-  offer().catch(e => { if (link === l) msg(e.message); });
+  msg('Connected. Select an update here to request installation on the radio.');
 }
 
 export function disconnected() { link = have = null; picked.clear(); msg(''); render(); }

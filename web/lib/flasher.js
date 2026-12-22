@@ -168,6 +168,7 @@ export async function flashRadio(link, image, opts = {}) {
         await link.setBaud(APP_BAUD); rate = APP_BAUD; switchedAt = null;
       }
       if (now() - last > T_IDLE || (link.radioOff && link.radioOff())) {
+        if (recovery) return [false, 'Loader stopped responding. Keep the radio powered and save the log.'];
         return [false, touched ? 'The radio stopped talking. ' + RECOVER : 'The radio stopped talking.'];
       }
       continue;

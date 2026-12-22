@@ -2,200 +2,118 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Open UV-5R Mini</title>
-<meta name="description" content="Open firmware for the Baofeng UV-5R Mini, written in C from scratch, with a builder and flasher that run in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open UV-5R Mini · Experimental fork</title>
+<meta name="description" content="Community tests for MegaTheLEGEND’s Open UV-5R Mini firmware. Try the audio, receiver and power controls or read the NRFB V0.05 recovery notes.">
+<link rel="icon" href="img/app-192.png">
 <link rel="stylesheet" href="style.css">
-<link rel="manifest" href="app.webmanifest">
-<link rel="apple-touch-icon" href="img/app-180.png">
-<meta name="apple-mobile-web-app-title" content="UV-5R Mini">
-<meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
+<style>
+body { margin: 0; line-height: 1.55 }
+.shell { width: min(1060px, 91%); margin: auto }
+header, .links, .actions, .foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.4rem }
+header { padding: 1.1rem 0; justify-content: space-between; font-weight: 600 }
+header a, .actions a { text-decoration: none }
+header a:hover, .actions a:hover { text-decoration: underline }
+.mono { font: 700 .85rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase }
+mark { color: #172019; background: #ffcd67; padding: .24em .55em }
+.hero { background: #102623; color: #f5faf6; padding: clamp(2rem,5vw,4rem) 0 }
+.hero .shell { display: grid; grid-template-columns: 1.65fr 1fr; gap: 2rem; align-items: center }
+.hero p { max-width: 59ch; color: #d3e2dd; margin: 1rem 0 }
+.hero h1 { font: 690 clamp(2.1rem,5.5vw,3.8rem)/1.07 var(--f-body); letter-spacing: -.04em; margin: 1.25rem 0; color: inherit }
+.hero a { color: #acedd3 }
+.hero .actions { margin-top: 1.6rem; gap: .75rem }
+.hero .actions a { font-weight: 650; color: #fff; padding: .7rem 1rem; border: 1px solid #91b6a7; border-radius: .24rem }
+.hero .actions .main { background: #a1e9c9; color: #112a21; border-color: #a1e9c9 }
+figure { margin: 0; text-align: center }
+figure img { width: min(100%, 230px); height: auto; border: 9px solid #060e0e; border-radius: 12px }
+img { image-rendering: pixelated; display: block; margin: auto }
+figcaption { margin-top: .8rem; color: #c9ded6; font: .85rem var(--f-mono) }
+section.block { padding: 2.2rem 0; border-bottom: 1px solid var(--rule) }
+.block h2 { font: 700 1.6rem/1.3 var(--f-body); margin: 0 0 .7rem }
+.block p { max-width: 80ch; margin: .4rem 0 1rem }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1.4rem 2rem; margin-top: 1.4rem }
+.grid article { border-top: 1px solid var(--rule); padding-top: 1.2rem }
+.grid img { float: right; width: 96px; height: auto; margin: 0 0 .4rem 1rem; border-radius: 4px }
+.grid h3 { font: 700 1.05rem var(--f-mono); margin: 0 0 .5rem }
+.grid p { font-size: .95rem; margin: 0 }
+.foot { padding: 1.5rem 0 2.5rem; font-size: .9rem }
+@media(max-width: 710px) {
+  .hero .shell { grid-template-columns: 1fr; gap: 1.5rem }
+  figure img { width: 144px }
+  .links { gap: .9rem; font-size: .9rem }
+}
+</style>
 </head>
 <body>
-<header class="top">
-  <div class="wrap top-row">
-    <div>
-      <p class="brand">Open UV-5R Mini</p>
-      <h1>Firmware you can change yourself</h1>
-    </div>
-    <nav class="site-nav" aria-label="Pages">
-      <a href="index.html" aria-current="page">About</a>
-      <a href="flash.html"><span class="long">Build and flash</span><span class="short">Flash</span></a>
-      <a href="remote.html#remote"><span class="long">Remote control</span><span class="short">Remote</span></a>
-      <a href="remote.html#apps">Apps</a>
-      <a href="remote.html#tools">Tools</a>
-      <a href="wiki/index.html">Wiki</a>
-      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
-    </nav>
-  </div>
+<header class="shell">
+  <span class="mono">Open UV-5R Mini</span>
+  <nav class="links" aria-label="Test fork">
+    <a href="flash.html">Flasher</a><a href="remote.html#apps">Apps</a>
+    <a href="remote.html#remote">Remote</a><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">Source</a>
+    <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Feedback</a>
+  </nav>
 </header>
-
-<main class="wrap">
-  <div class="hero">
+<main>
+<section class="hero">
+  <div class="shell">
     <div>
-      <p class="intro">The Baofeng UV-5R Mini is a small, cheap handheld with a Beken BK4819 radio chip inside (the
-        same one as the Quansheng UV-K5). Its stock firmware is closed. This project is a replacement for it, written in
-        C, that anyone can read, change and build.</p>
-      <p>Work started on 2026-11-21, and our own build was receiving on a real radio that same day. Since the 22nd
-        it has been the firmware on Sean's radio most days. New numbered releases come out often. It is still
-        young: plenty of features have only been tested on a PC, and the list of what's been tried on a radio is
-        below.</p>
-      <div class="actions">
-        <a class="button primary" href="flash.html">Build and flash</a>
-        <a class="button" href="remote.html#apps">Apps</a>
-        <a class="button" href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/releases">Releases</a>
-      </div>
-      <p class="small">If you like it, please <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">star the repo on GitHub</a>. It
-        helps other people with this radio find it.</p>
+      <mark class="mono">Highly experimental fork</mark>
+      <h1>Open UV-5R Mini</h1>
+      <p><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND’s repository</a> is the home of Open UV-5R Mini.
+        Full credit for the project, firmware and browser tools goes to MegaTheLEGEND and the contributors.</p>
+      <p>This fork gives volunteers a place to try proposed changes and report results.
+        We collect feedback here and offer tested changes to the main project for review.</p>
+      <div class="actions"><a class="main" href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">Original flasher ↗</a>
+        <a href="flash.html">Experimental flasher</a></div>
     </div>
-    <figure class="shot big">
-      <img src="img/main_names.png" width="256" height="256" alt="The main screen with channel names: SIMPLEX on A, RPT 70CM on B, each with its number and frequency above">
-    </figure>
+    <figure><img src="apps/pictures/power_L.png" width="230" height="230" alt="Emulator showing L star next to FM on 145 MHz">
+      <figcaption>Hold 6 &nbsp; L* → M* → H* → P*</figcaption></figure>
   </div>
-
-  <section class="step" aria-labelledby="h-what">
-    <h2 id="h-what" class="label">What it is</h2>
-    <div class="body">
-      <p>Inside the radio there's a JieLi AC695N, a Bluetooth chip with a pi32v2 core (not ARM, so the usual
-        compilers don't apply), the BK4819 for everything between 18 and 1300 MHz (660 to 840 left out), and a 128 × 128
-        colour screen. We build with an open LLVM port for pi32v2, so no vendor IDE or licence is needed.</p>
-      <p>None of Baofeng's code is in the firmware. We read the stock firmware to learn what the hardware wants
-        (which pin does what, which register gets which value) and then wrote our own code. To make that easier the
-        repo has its own tools: an unpacker for the update files, a disassembler, a translator from machine code to
-        C, and an emulator that runs the stock app on a PC. JieLi's own libraries for the FM receiver and Bluetooth
-        are Apache-2.0, so those are linked in as they are.</p>
-      <p>There are two kinds of UV-5R Mini. Hold <kbd>8</kbd> at power-on and it says
-        <span class="lcd sm">5RMINI NRF</span> (stock V0.27) or <span class="lcd sm">5RMINI NRFB</span> (stock V0.04 or V0.05).
-        This site builds for both. Daily testing is on NRF. A few people have flashed NRFB radios; most report that it
-        works, and one radio got stuck. The two lay
-        out their flash differently, so the page won't let a file for one go onto the other.</p>
+</section>
+<div class="shell">
+  <section class="block">
+    <h2>What you can test</h2>
+    <p>Install the experimental system first. The power levels, squelch menu and TX light are built in.
+      Choose the optional editors on the <a href="remote.html#apps">Apps page</a>. Screens below come from the emulator.</p>
+    <div class="grid">
+      <article><img src="apps/pictures/miceq.png" alt="MIC EQ with Clear selected">
+        <h3>MIC EQ</h3><p>Shape transmitted speech. Press MENU to save a profile that stays active after closing the editor.</p></article>
+      <article><img src="apps/pictures/rxeq.png" alt="RX EQ with Soft selected">
+        <h3>RX EQ</h3><p>Adjust speaker audio independently. Start at low volume and save ORIGINAL to reset.</p></article>
+      <article><img src="apps/pictures/rxtuner.png" alt="RX TUNER in DX mode">
+        <h3>RX TUNER</h3><p>Compare bandwidth, gain and squelch trim. <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/AUDIO-PROFILES.md">Profile guide</a></p></article>
+      <article><img src="apps/pictures/sql_custom.png" alt="Custom squelch threshold for level 3">
+        <h3>SQL LEVELS</h3><p>Adjust levels 1–9 in 0.5 dB steps. Each threshold applies to all channels using that level.</p></article>
+      <article><img src="apps/pictures/tx_light.png" alt="TX LIGHT set to OFF">
+        <h3>TX LIGHT</h3><p>Dim or blank the backlight while transmitting. <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-LIGHT-SQUELCH.md">Menu guide</a></p></article>
+      <article><h3>FILTERTEST+</h3><p>Compare FM receive filters. In the German menu, use ▲/▼ to select, MENU to toggle and 5 to save.
+        FM+FILTER pauses dual watch.</p></article>
     </div>
   </section>
-
-  <section class="step" aria-labelledby="h-screens">
-    <h2 id="h-screens" class="label">Screens</h2>
-    <div class="body">
-      <p class="small">These are drawn by the firmware's own screen code, run on a PC (<code>tests/ui_preview.py</code>),
-        so they are exactly what the radio draws, minus the glare.</p>
-      <div class="shots">
-        <figure class="shot"><img src="img/main_idle.png" width="128" height="128" alt="The main screen in VFO mode: A on 146.520 MHz, B on a PMR446 channel" loading="lazy">
-          <figcaption>Or by frequency (VFO)</figcaption></figure>
-        <figure class="shot"><img src="img/main_names_rx.png" width="128" height="128" alt="Receiving on the SIMPLEX channel; B shows a longer name, FAMILY CH 1, on two lines" loading="lazy">
-          <figcaption>Long names go on two lines</figcaption></figure>
-        <figure class="shot"><img src="img/main_rx.png" width="128" height="128" alt="Receiving on A, with DTMF heard" loading="lazy">
-          <figcaption>Receiving, both sides shown</figcaption></figure>
-        <figure class="shot"><img src="img/main_cw.png" width="128" height="128" alt="Morse read live on the bottom line" loading="lazy">
-          <figcaption>Morse read live</figcaption></figure>
-        <figure class="shot"><img src="img/menu.png" width="128" height="128" alt="The menu in sections" loading="lazy">
-          <figcaption>Menu</figcaption></figure>
-        <figure class="shot"><img src="img/app_spectrum.png" width="128" height="128" alt="Spectrum around 145.520 MHz" loading="lazy">
-          <figcaption>Spectrum</figcaption></figure>
-        <figure class="shot"><img src="img/app_meter.png" width="128" height="128" alt="Signal meter for fox hunting" loading="lazy">
-          <figcaption>Fox hunt meter</figcaption></figure>
-        <figure class="shot"><img src="img/app_fm_rds.png" width="128" height="128" alt="FM broadcast radio with RDS" loading="lazy">
-          <figcaption>FM radio with RDS</figcaption></figure>
-        <figure class="shot"><img src="img/app_morse.png" width="128" height="128" alt="The MORSE app reading a CQ" loading="lazy">
-          <figcaption>MORSE</figcaption></figure>
-        <figure class="shot"><img src="img/app_fcopy.png" width="128" height="128" alt="FREQ COPY after catching a radio on 146.520" loading="lazy">
-          <figcaption>Frequency copy</figcaption></figure>
-        <figure class="shot"><img src="img/app_channels.png" width="128" height="128" alt="The channel book" loading="lazy">
-          <figcaption>Channels</figcaption></figure>
-        <figure class="shot"><img src="img/app_breakout.png" width="128" height="128" alt="Breakout game" loading="lazy">
-          <figcaption>Breakout</figcaption></figure>
-        <figure class="shot"><img src="img/app_cwbeacon.png" width="128" height="128" alt="CW BEACON, waiting to send its Morse ID again" loading="lazy">
-          <figcaption>CW beacon</figcaption></figure>
-        <figure class="shot"><img src="img/app_waterfall.png" width="128" height="128" alt="Waterfall with a steady carrier and two stations that come and go" loading="lazy">
-          <figcaption>Waterfall</figcaption></figure>
-        <figure class="shot"><img src="img/app_marine.png" width="128" height="128" alt="Marine channel 16" loading="lazy">
-          <figcaption>Marine</figcaption></figure>
-        <figure class="shot"><img src="img/app_antenna.png" width="128" height="128" alt="Antenna lengths for 146.520 MHz" loading="lazy">
-          <figcaption>Antenna lengths</figcaption></figure>
-        <figure class="shot"><img src="img/app_dodge.png" width="128" height="128" alt="Dodge game" loading="lazy">
-          <figcaption>Dodge</figcaption></figure>
-        <figure class="shot"><img src="img/app_snake.png" width="128" height="128" alt="Snake game" loading="lazy">
-          <figcaption>Snake</figcaption></figure>
-      </div>
-    </div>
+  <section class="block">
+    <h2>Power on 2 m and 70 cm</h2>
+    <p>Hold 6 to cycle through three reduced presets and calibrated HIGH (P). The transmit frequency selects the band.
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER.md">TX POWER+</a> is an optional editor.</p>
+    <p><strong>Check output and harmonics into a rated load before on-air use.</strong>
+      At 145 MHz the second harmonic was stronger on L than on H. At 435 MHz the lower presets gave inconsistent readings.
+      See the <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">measurements and limitations</a>.</p>
   </section>
-
-  <section class="step" aria-labelledby="h-status">
-    <h2 id="h-status" class="label">Where it's at</h2>
-    <div class="body">
-      <p>"On a radio" means somebody actually tried it on one. That's one radio and one person so far, so treat even
-        those as lightly tested.</p>
-      <table class="status-table">
-        <thead><tr><th>Part</th><th>Tried on a radio</th><th>Only on the PC so far</th></tr></thead>
-        <tbody>
-          <tr><td>Flashing</td><td>the cable update mode, both ways; this site, stock to ours</td><td>flashing stock or your own file from this site</td></tr>
-          <tr><td>Everyday radio</td><td>receive, transmit, channels, menu, squelch, tones, dual watch, sleep</td><td>scanning, CHIRP over the cable, USB</td></tr>
-          <tr><td>FM broadcast</td><td>FM radio app, RDS (weak), broadcast FM in the VFO, FM transmit into a dummy load (off by default)</td><td></td></tr>
-          <tr><td>Apps</td><td>spectrum, signal meter, channels, snake, system info, Breakout, Bitchat's public chat</td><td>most of the others</td></tr>
-          <tr><td>Adding and updating apps</td><td>apps and the system, over the cable and Bluetooth</td><td>apps in the external flash</td></tr>
-          <tr><td>NRFB radios</td><td>flashed and started by a few people, V0.04 and V0.05</td><td>most features</td></tr>
-          <tr><td>Bluetooth</td><td>scanner, beacon, info; pairing, remote control and installs with a PC</td><td>the same with a phone, CHIRP over Bluetooth, Bitchat's private chats</td></tr>
-          <tr><td>Settings from this site</td><td></td><td>all menu settings, APRS and FM settings, power-on picture</td></tr>
-          <tr><td>Remote control</td><td>over the cable, and over Bluetooth from a PC</td><td>from a phone</td></tr>
-        </tbody>
-      </table>
-      <p class="small">The full list, with dates, is in the
-        <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/ROADMAP.md">roadmap</a>.</p>
-    </div>
+  <section class="block">
+    <h2>NRFB V0.05 recovery after 0x88</h2>
+    <p>Only for original V0.05 hardware V1.7 with a waiting loader and a log showing all 960 blocks followed by 0x88.
+      This separate option in step 4 changes what the loader verifies. Retained resources can still be damaged.
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md">Read the recovery notes first.</a></p>
   </section>
-
-  <section class="step risk" aria-labelledby="h-risk">
-    <h2 id="h-risk" class="label">Before you flash</h2>
-    <div class="body">
-      <p><b>No build is known to be safe.</b> The radio's cable update mode is part of the app itself, so an app that
-        crashes early can lock you out of the cable. Getting back from that means opening the case and wiring up the
-        chip's ROM mode (<a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">TESTING.md</a>
-        has the details). Make a full flash backup first.</p>
-      <p>Transmit is limited to the amateur bands by default. Only transmit where you're licensed to.</p>
-    </div>
+  <section class="block">
+    <h2>Before trying a build</h2>
+    <p>This combined build has been checked on a PC and in emulation. Flashing can leave the radio unusable
+      and may require opening it for recovery. Use the original flasher for regular project builds.</p>
+    <p><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues/new/choose">Report a test in this fork</a> with the model, original firmware, hardware version,
+      build ID and steps. Remove personal data from logs. Keep stock firmware and backups private.</p>
   </section>
-
-  <section class="step" aria-labelledby="h-pages">
-    <h2 id="h-pages" class="label">On this site</h2>
-    <div class="body">
-      <dl class="pages">
-        <dt><a href="flash.html">Build and flash</a></dt>
-        <dd>Pick the apps and features you want and the firmware is compiled right in your browser, then flashed over the K1
-          cable (Chrome or Edge). You can also flash your own build, put stock back, or upload a power-on picture.</dd>
-        <dt><a href="remote.html#apps">Apps</a></dt>
-        <dd>Every app there is. Connect the radio to see which ones it has, add or delete some, and get updates without
-          flashing again.</dd>
-        <dt><a href="remote.html#make">Make an app</a></dt>
-        <dd>Write your own app in C, build it in the browser and put it into the radio. Examples and <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/MAKE-APPS.md">a guide</a> included.</dd>
-        <dt><a href="remote.html#tools">Tools</a></dt>
-        <dd>Change the radio's settings and its power-on picture, by cable or Bluetooth.</dd>
-        <dt><a href="remote.html#remote">Remote control</a></dt>
-        <dd>See the radio's screen and press its keys from a computer or phone, over the cable or Bluetooth.</dd>
-        <dt><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">Source code</a></dt>
-        <dd>Everything, including the reverse-engineering tools and the
-          <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/BUILDING.md">build guide</a> for
-          building on your own PC.</dd>
-        <dt><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/K5-FEATURES.md">Features of other firmwares</a></dt>
-        <dd>What the UV-K5 firmwares (F4HWN's, egzumer's and others) can do, and which of it we have.</dd>
-      </dl>
-    </div>
-  </section>
-
-  <section class="step" aria-labelledby="h-thanks">
-    <h2 id="h-thanks" class="label">Thanks</h2>
-    <div class="body">
-      <p>jvitkauskas, for <a href="https://github.com/jvitkauskas/pi32v2-isa">pi32v2-isa</a> and
-        <a href="https://github.com/jvitkauskas/pi32v2-llvm">pi32v2-llvm</a>, without which there'd be no compiler.
-        MM9PDY, whose <a href="https://codeplug.mm9pdy.net">Codeplug Studio</a> patch puts the update loader back
-        into the stock file. And the UV-K5 firmware people (DualTachyon, OneOfEleven, egzumer, F4HWN, fagci and the
-        rest), whose work showed what a radio like this can do.</p>
-    </div>
-  </section>
+</div>
 </main>
-
-<footer class="wrap">
-  <p>Open UV-5R Mini is an independent project. Baofeng didn't make it and doesn't support it. Source:
-    <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">github.com/MegaTheLEGEND/Open-UV5R-Mini</a>.</p>
-</footer>
-<script type="module" src="lib/pwa.js"></script>
+<footer class="shell foot"><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">Open UV-5R Mini by MegaTheLEGEND</a>
+  <a href="LICENSE.md">Licence</a><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/THIRD-PARTY.md">Third-party credits</a></footer>
 </body>
 </html>

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Open UV-5R Mini Flasher</title>
+<title>Experimental · Open UV-5R Mini Flasher</title>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="img/app-180.png">
-<meta name="apple-mobile-web-app-title" content="UV-5R Mini">
+<meta name="apple-mobile-web-app-title" content="Mini Test">
 <meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
 </head>
@@ -15,7 +15,7 @@
 <header class="top">
   <div class="wrap top-row">
     <div>
-      <p class="brand">Open UV-5R Mini</p>
+      <p class="brand">Open UV-5R Mini · Test fork</p>
       <h1>Build and flash</h1>
     </div>
     <nav class="site-nav" aria-label="Pages">
@@ -24,8 +24,8 @@
       <a href="remote.html#remote"><span class="long">Remote control</span><span class="short">Remote</span></a>
       <a href="remote.html#apps">Apps</a>
       <a href="remote.html#tools">Tools</a>
-      <a href="wiki/index.html">Wiki</a>
-      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
+      <a href="https://megathelegend.github.io/Open-UV5R-Mini/wiki/index.html">Wiki</a>
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">Fork</a>
     </nav>
     <p class="build-id">site <code id="build-id">…</code></p>
   </div>
@@ -43,6 +43,12 @@
 </nav>
 
 <main class="wrap">
+  <aside class="note lab-notice">
+    <strong>Highly experimental fork.</strong> Credit for Open UV-5R Mini goes to
+    <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND and contributors</a>.
+    For regular use, choose the <a href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">original flasher</a>.
+    <a href="index.html">Test features</a> · <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Report results in this fork</a>
+  </aside>
   <p class="intro">Pick your radio, the apps and the features you want, build the firmware right here in the browser, and flash it to the radio
     over a K1 programming cable. The compiler runs on this page, so nothing is uploaded anywhere and your stock file
     stays on your computer. New here? The <a href="index.html">about page</a> explains what this is.</p>
@@ -57,8 +63,9 @@
   <section class="step risk" aria-labelledby="h-risk">
     <h2 id="h-risk" class="label">Before you start</h2>
     <div class="body">
-      <p><b>No build is known to be safe to flash.</b> This firmware is still being written, and so far it has run on
-        exactly one radio.</p>
+      <p><b>Flashing can leave the radio unusable.</b> This combined build has only been checked on a PC and in emulation.
+        Before using the reduced TX presets on air, check power and harmonics into a rated load.
+        See the <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">measurements and limitations</a>.</p>
       <p>The cable update mode lives in the app: it's our code that looks for <span class="upd-key">PTT-A</span> + <kbd>=</kbd> at power-on, not a
         boot loader. So if a build crashes before it gets that far, you can't flash the radio over the cable any more.
         Getting it back then means opening the case and using the chip's ROM mode, with wires on the G, M and P pads,
@@ -140,11 +147,6 @@
           <label for="ver">Version</label>
           <select id="ver"></select>
         </div>
-        <form class="ver-row" id="ver-form">
-          <label for="ver-ref">Or any commit</label>
-          <input id="ver-ref" type="text" spellcheck="false" autocomplete="off" placeholder="hash, branch or tag">
-          <button type="submit">Load</button>
-        </form>
         <p id="ver-msg" class="msg"></p>
       </div>
       <div id="apps-h">
@@ -158,8 +160,7 @@
       <details class="fold" id="feat-fold" open><summary><h3 class="sub-h">Features</h3></summary>
       <p>The switches from this version's <code>features.mk</code>. Ticked means built in.
         <button id="b-defaults" type="button" class="link">Reset to the defaults</button></p>
-      <p class="small">Switches marked <span class="exp">experimental</span> (SUB-GHZ, APRS) don't work
-        reliably on a radio yet, so they start off here. Tick them if you want to try them anyway.</p>
+      <p class="small">This page builds the current experimental version. Install the optional audio, filter and power editors from <a href="remote.html#apps">Apps</a>.</p>
       <div id="features"></div>
       </details>
       <p class="small pc-cmd">The same build on a PC: <code id="make-cmd"></code></p>
@@ -217,18 +218,28 @@
           the ROM rescue mode, and I have a full flash backup of it.</label>
       </div>
       <div id="nrfb-risk" class="rescue" hidden>
-        <p><b>NRFB has been tried by fewer people than NRF.</b> Several have flashed V0.04 and V0.05 radios successfully, but some V0.05 radios failed. We cannot guarantee it will work perfectly the first time. If it doesn't start on yours, or its update mode doesn't work there, the cable can't bring
-          the radio back.</p>
-        <label class="ack"><input type="checkbox" id="ack-nrfb" autocomplete="off"> My radio shows <span class="lcd sm">5RMINI
-          NRFB</span> and I accept that fewer people have tried this.</label>
+        <p><b>NRFB has been tried by fewer people than NRF.</b> If the update mode no longer starts, recovery over the cable may be impossible.
+        The 0x88 option below requires a waiting loader and a specific V0.05 failure.</p>
+        <label class="ack"><input type="checkbox" id="ack-nrfb" autocomplete="off"> <span>My radio shows <span class="lcd sm">5RMINI
+          NRFB</span> and I accept that fewer people have tried this.</span></label>
       </div>
-      <label class="ack"><input type="checkbox" id="ack" autocomplete="off"> I have read the risks above. Many people have flashed this firmware, but it may not work perfectly the first time, and I
-        flash it at my own risk.</label>
+      <label class="ack"><input type="checkbox" id="ack" autocomplete="off"> I have read the risks above. I flash this experimental build at my own risk.</label>
       <div class="actions">
         <button id="b-flash" type="button" class="primary" disabled>Flash</button>
         <button id="b-cancel" type="button" disabled>Cancel</button>
         <button id="b-dl-trace" type="button" disabled>Download byte log</button>
       </div>
+      <details class="rescue" id="recovery" hidden>
+        <summary>Experimental recovery after 0x88 · NRFB V0.05 only</summary>
+        <p>Only for a failed full update on HW V1.7. Leave the affected radio in its waiting loader.
+        Use the original stock file in step 1 and a normal Open build or its .ufw above. Keep the tab visible.
+        This option waits up to 30 seconds at 9600 baud. It never starts a fresh update.</p>
+        <p>The loader checks the application and stops before the retained resources. This leaves 436 bytes
+        of the transfer unchecked. Resource problems remain. You may need to open the radio.
+        <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md">Read the recovery notes</a>.</p>
+        <label class="ack"><input type="checkbox" id="ack-recovery" autocomplete="off"> I verified the original NRFB V0.05 HW V1.7 identity and all 960 blocks followed by 0x88. I accept these risks.</label>
+        <button id="b-recovery" type="button" disabled>Choose port and recover</button>
+      </details>
       <progress id="progress" max="1" value="0"></progress>
       <pre id="flash-log" class="log"></pre>
     </div>
@@ -274,7 +285,7 @@
     <a href="https://github.com/jvitkauskas/pi32v2-llvm">pi32v2-llvm</a> (Apache-2.0 with LLVM Exceptions) built
     for WebAssembly. The FM and Bluetooth parts link JieLi's libraries from their public SDK
     (<a href="sdk/LICENSE.jieli">Apache-2.0</a>). Source:
-    <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">github.com/MegaTheLEGEND/Open-UV5R-Mini</a>.</p>
+    <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">sleepingshorty-cloud/Open-UV5R-Mini</a>.</p>
 </footer>
 <script type="module" src="app.js"></script>
 <script type="module" src="lib/pwa.js"></script>

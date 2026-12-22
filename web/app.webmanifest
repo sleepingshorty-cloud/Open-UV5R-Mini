@@ -1,6 +1,6 @@
 {
-  "name": "Open UV-5R Mini",
-  "short_name": "UV-5R Mini",
+  "name": "Open UV-5R Mini Test Fork",
+  "short_name": "Mini Test",
   "description": "Remote control, apps and settings for a UV-5R Mini radio with the open firmware.",
   "id": "remote.html",
   "start_url": "remote.html?app=1#remote",

@@ -6,18 +6,16 @@
 What goes in (all of it may be published; nothing from Baofeng):
   web/                    the page and its scripts (ours)
   fonts/                  assets/fonts/uploadable/*.fnt and index.json: the fonts the Tools page offers
-  versions/               the firmware sources (ours) of each release (tag) and recent commits, read from git:
-                          index.json (what there is), <sha>.json (that commit's build files: Makefile, *.mk, src/).
-                          Any other commit the page fetches from GitHub itself.
+  versions/               the firmware sources of the checked-out test build, read from git
   sdk/                    JieLi's cpu.a, media.a, btctrler.a and their LICENSE (Apache-2.0; docs/THIRD-PARTY.md)
-  apps/                   our apps that aren't part of a build: index.json (their sources and manifests) and pictures/, from a clone of
-                          github.com/MegaTheLEGEND/UV-5R-Mini-Apps (--apps)
+  apps/                   the five test apps from tools/ and their screenshots
   market/                 our apps, built from those sources (index.json, <sha>/<id>.bin; web/tools/mkmarket.mjs)
   toolchain/              llvm.wasm (pi32v2-llvm's clang + ld.lld + llvm-objcopy, web/toolchain/build-wasm.sh),
                           the compiler's headers and compiler-rt's builtins, with LLVM's LICENSE.TXT
-The stock .ufw and MM9PDY's to-stock patch are NOT included: the user loads their own in the page.
+The page includes the licensed MM9PDY patches. Users provide their own stock .ufw.
 """
 import argparse
+from pathlib import Path
 import glob
 import gzip
 import hashlib
@@ -105,15 +103,7 @@ def features_of(files):
         os.unlink(tmp)
 
 
-def repo_name():
-    if os.environ.get('GITHUB_REPOSITORY'):
-        return os.environ['GITHUB_REPOSITORY']
-    try:
-        url = git('remote', 'get-url', 'origin', text=True).strip()
-    except subprocess.CalledProcessError:
-        return ''
-    m = re.search(r'github\.com[:/]([^/]+/[^/]+?)(\.git)?$', url)
-    return m.group(1) if m else ''
+REPO = 'sleepingshorty-cloud/Open-UV5R-Mini'
 
 
 def toolchain_id(wasm):
@@ -126,100 +116,54 @@ def toolchain_id(wasm):
     return h.hexdigest()[:8]
 
 
-def make_versions(out, recent, toolchain='', toolchains=()):
-    """versions/index.json and versions/<sha>.json for every tag, the newest `recent` commits that changed the build
-    on any branch, and HEAD. -> the index"""
-    vd = os.path.join(out, 'versions')
-    os.makedirs(vd)
-
-    def log(*a):
-        rows = []
-        for line in git('log', '--format=%H%x00%cs%x00%ct%x00%s', *a, text=True).splitlines():
-            sha, date, t, subj = line.split('\x00', 3)
-            rows.append({'sha': sha, 'date': date, 'time': int(t), 'subject': subj})
-        return rows
-    head = git('rev-parse', 'HEAD', text=True).strip()
-    releases = []
-    for tag in git('tag', '--sort=-creatordate', text=True).split():
-        releases.append({'tag': tag, **log('-n', '1', tag + '^{commit}')[0]})
-    branches = {}
-    for ref in git('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin', text=True).split():
-        name = re.sub(r'^refs/(heads|remotes/origin)/', '', ref)
-        if name != 'HEAD':
-            branches.setdefault(name, ref)
-    commits = {}
-    for row in log('-n', str(recent), '--all', '--', 'Makefile', '*.mk', 'src'):
-        commits[row['sha']] = row
-    for r in releases:
-        commits.setdefault(r['sha'], {k: r[k] for k in ('sha', 'date', 'time', 'subject')})
-    for ref in [head] + list(branches.values()):     # HEAD and each branch's newest commit
-        row = log('-n', '1', ref)[0]
-        commits.setdefault(row['sha'], row)
-    for name, ref in sorted(branches.items()):      # the branches each commit is on, and which it is the tip of
-        tip = git('rev-parse', ref, text=True).strip()
-        on = set(git('rev-list', '-n', '500', ref, text=True).split())
-        for sha, c in commits.items():
-            if sha in on:
-                c.setdefault('branches', []).append(name)
-            if sha == tip:
-                c.setdefault('tips', []).append(name)
-    total = 0
-    for sha, c in commits.items():
-        files = commit_files(sha)
-        feats = features_of(files)
-        c['switches'] = len(feats)
-        c['fw'] = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]   # the same: nothing to update
-        body = json.dumps({'sha': sha, 'files': files, 'features': feats})
-        total += len(body)
-        with open(os.path.join(vd, sha + '.json'), 'w', encoding='utf-8') as f:
-            f.write(body)
-    # the newest commits that changed nothing in the build (the site, docs, tests): no file of their own, but listed
-    # with `same`, the commit whose firmware they have. A radio built from one (it was HEAD once, or built on a PC)
-    # still finds its version after newer commits (1.0.21: "versions/9a191e9....json: 404").
-    for row in log('-n', str(recent), '--all'):
-        if row['sha'] in commits:
-            continue
-        src = git('log', '-1', '--format=%H', row['sha'], '--', 'Makefile', '*.mk', 'src', text=True).strip()
-        if src in commits:
-            commits[row['sha']] = {**row, 'same': src, 'fw': commits[src]['fw'], 'switches': commits[src]['switches']}
-    index = {'repo': repo_name(), 'head': head, 'built': fw_build(), 'toolchain': toolchain, 'toolchains': list(toolchains),
-             'releases': releases,
-             'branches': sorted(branches), 'commits': sorted(commits.values(), key=lambda c: c['time'], reverse=True)}
-    with open(os.path.join(vd, 'index.json'), 'w', encoding='utf-8') as f:
-        json.dump(index, f, indent=1)
-    print('versions: %d commits, %d releases, %.1f MB' % (len(commits), len(releases), total / 1e6))
+def make_versions(out, toolchain='', toolchains=()):
+    """Publish only HEAD. A developer checkout may have unrelated branches and tags."""
+    vd = Path(out, 'versions')
+    vd.mkdir()
+    head, date, time, subject = git('log', '-1', '--format=%H%x00%cs%x00%ct%x00%s',
+                                    text=True).strip().split('\x00', 3)
+    files = commit_files(head)
+    features = features_of(files)
+    row = {'sha': head, 'date': date, 'time': int(time), 'subject': subject,
+           'branches': ['main'], 'tips': ['main'], 'switches': len(features),
+           'fw': hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]}
+    body = {'sha': head, 'files': files, 'features': features}
+    (vd / (head + '.json')).write_text(json.dumps(body), encoding='utf-8')
+    index = {'repo': REPO, 'head': head, 'built': head[:7], 'toolchain': toolchain,
+             'toolchains': list(toolchains), 'releases': [], 'branches': ['main'], 'commits': [row]}
+    (vd / 'index.json').write_text(json.dumps(index, indent=1), encoding='utf-8')
     return index
 
 
-def make_apps(out, src):
-    """apps/: the sources and pictures of the apps repository's checked-out commit."""
-    ad = os.path.join(out, 'apps')
-    os.makedirs(os.path.join(ad, 'pictures'))
-    if not os.path.isdir(src):
-        sys.exit('missing %s (git clone https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)' % src)
-    try:
-        sha, time = subprocess.run(['git', 'show', '-s', '--format=%H %ct', 'HEAD'], cwd=src, capture_output=True, text=True, check=True).stdout.split()
-    except subprocess.CalledProcessError:
-        sha, time = '', 0
-    apps = []
-    pics = []
-    for p in sorted(glob.glob(os.path.join(src, '*', 'manifest.json'))):     # a folder for each app
-        d = os.path.dirname(p)
-        man = json.load(open(p, encoding='utf-8'))
-        if 'sources' in man:                                                 # several files: the first is the one with USER_APP
-            names = [os.path.basename(n) for n in man['sources']]
-            apps.append({'path': os.path.basename(d) + '/' + names[0], 'manifest': man,
-                         'files': [{'name': n, 'text': open(os.path.join(d, n), encoding='utf-8').read()} for n in names]})
-        else:
-            code = os.path.join(d, os.path.basename(man['source']))
-            apps.append({'path': os.path.basename(d) + '/' + os.path.basename(code), 'code': open(code, encoding='utf-8').read(), 'manifest': man})
-        pic = os.path.join(d, os.path.basename(man.get('picture', '') or 'none'))
-        if pic.endswith('.png') and os.path.isfile(pic):
-            pics.append(os.path.basename(d) + '.png')
-            shutil.copy(pic, os.path.join(ad, 'pictures', pics[-1]))
-    with open(os.path.join(ad, 'index.json'), 'w', encoding='utf-8') as f:
-        json.dump({'sha': sha, 'time': int(time), 'pictures': pics, 'apps': apps}, f)
-    print('apps: %d from %s' % (len(apps), sha[:7] or 'a folder'))
+# The test catalog is deliberately independent of the upstream apps repository.
+CATALOG = [
+    ('miceq', 'MIC EQ', 'rxtuner_mic_clear', 'Adjust the microphone audio for FM voice. MENU saves the profile.'),
+    ('rxeq', 'RX EQ', 'rxtuner_rx_soft', 'Set speaker audio for FM reception. MENU saves the profile.'),
+    ('rxtuner', 'RX TUNER', 'rxtuner_dx', 'Compare receiver bandwidth, gain and squelch trim.'),
+    ('filtertest', 'FILTERTEST+', None, 'Compare FM receive filters. Save one profile for FM+FILTER mode.'),
+    ('txplus', 'TX POWER+', None, 'Optional editor for the three reduced levels. Key 6 works without this app.'),
+]
+
+
+def make_apps(out, index):
+    root, ad = Path(ROOT), Path(out, 'apps')
+    pictures = ad / 'pictures'
+    pictures.mkdir(parents=True)
+    apps, pics = [], []
+    for key, name, picture, about in CATALOG:
+        code = (root / 'tools' / (key + '.c')).read_text(encoding='utf-8')
+        if key == 'rxtuner':
+            code = code.replace('#include "radio/rxtune.h"', (root / 'src/radio/rxtune.h').read_text(encoding='utf-8'))
+        version = re.search(r'^#define APP_VERSION\s+"(\d+\.\d+)"', code, re.M).group(1)
+        manifest = {'name': name, 'version': version, 'category': 'Tools', 'description': about}
+        apps.append({'path': key + '/' + key + '.c', 'code': code, 'manifest': manifest})
+        if picture:
+            pics.append(key + '.png')
+            shutil.copy(root / 'docs/screenshots' / (picture + '.png'), pictures / pics[-1])
+    for key in ('power_L', 'tx_light', 'sql_custom'):
+        shutil.copy(root / 'docs/screenshots' / (key + '.png'), pictures)
+    catalog = {'sha': index['head'], 'time': index['commits'][0]['time'], 'pictures': pics, 'apps': apps}
+    (ad / 'index.json').write_text(json.dumps(catalog), encoding='utf-8')
 
 
 def make_fonts(out, src):
@@ -237,30 +181,21 @@ def make_fonts(out, src):
     print('fonts: %d' % len(names))
 
 
-def fw_build():
-    try:
-        return subprocess.run(['git', 'describe', '--always', '--dirty', '--abbrev=7'], cwd=ROOT,
-                              capture_output=True, text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return 'dev'
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-o', '--out', default=os.path.join(ROOT, 'build', 'site'))
     ap.add_argument('--toolchain-wasm', default=os.path.expanduser('~/wasm/out'),
                     help='folder with llvm.wasm and clang-include/ (web/toolchain/build-wasm.sh)')
-    ap.add_argument('--recent', type=int, default=40, help='recent commits to include, besides every tag and HEAD')
     ap.add_argument('--sdk', default=os.path.join(ROOT, 'build', 'sdk'))
     ap.add_argument('--builtins', help='pi32v2 libclang_rt.builtins.a (default: from --llvm-release)')
     ap.add_argument('--llvm-release', default='E:/toolchains/pi32v2-llvm',
                     help='an unpacked pi32v2-llvm release (for the builtins and LICENSE.TXT)')
-    ap.add_argument('--apps', default=os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps'),
-                    help='a clone of UV-5R-Mini-Apps')
     ap.add_argument('--toolchain-keep', action='append', default=[], metavar='DIR',
                     help='an older compiler (a --toolchain-wasm folder, e.g. a kept ~/wasm/out): copied to '
                          'toolchain/<id>/ so the page can rebuild the radios it built')
     ap.add_argument('--no-market', action='store_true', help='leave the ready-built apps out (they need node)')
+    # The inherited Pages workflow passes --apps. Keep that invocation local to this fork's catalog.
+    ap.add_argument('--apps', help=argparse.SUPPRESS)
     a = ap.parse_args()
     out = a.out
     if os.path.isdir(out):
@@ -274,6 +209,9 @@ def main():
             os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
             shutil.copy(p, os.path.join(out, rel))
 
+    for name in ('LICENSE.md', 'docs/THIRD-PARTY.md'):
+        shutil.copy(os.path.join(ROOT, name), out)
+
     # the files the page keeps for offline use (web/sw.js SHELL): a missing one is a broken site
     for rel in ('remote.html', 'style.css', 'app.webmanifest', 'cps.js', 'lib/cps.js', 'img/app-192.png'):
         if not os.path.exists(os.path.join(out, rel)):
@@ -281,8 +219,6 @@ def main():
 
     make_fonts(out, os.path.join(ROOT, 'assets', 'fonts', 'uploadable'))
 
-    # the wiki (wiki/*.md): Markdown to pages at wiki/, shaped like the page
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
     # the compiler's id, in every build name the page makes, and the older ones kept for rebuilding old radios
     wasm = os.path.join(a.toolchain_wasm, 'llvm.wasm')
@@ -297,11 +233,11 @@ def main():
         keep_tc.append((toolchain_id(w), w))
 
     # the firmware sources of each version (from git: commits, not uncommitted changes)
-    index = make_versions(out, a.recent, tc_id, [tc_id] + [k for k, _ in keep_tc if k != tc_id])
+    index = make_versions(out, tc_id, [tc_id] + [k for k, _ in keep_tc if k != tc_id])
     meta = {'build': index['built'], 'repo': index['repo'], 'head': index['head']}
     json.dump(meta, open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8'), indent=1)
 
-    make_apps(out, a.apps)
+    make_apps(out, index)
 
     # JieLi's libraries with their licence
     os.makedirs(os.path.join(out, 'sdk'))
@@ -357,9 +293,9 @@ def main():
             print('mkmarket.mjs ended with %d%s' % (r.returncode, ', again' if tries < 2 else ''))
         else:
             sys.exit('mkmarket.mjs failed three times')
-    import mkwiki
-    market = os.path.join(out, 'market', 'index.json')
-    print('wiki: %d pages' % mkwiki.make(os.path.join(out, 'wiki'), a.apps, market))
+        market = json.loads(Path(out, 'market/index.json').read_text(encoding='utf-8'))['versions']
+        if len(market) != 1 or {a['name'] for a in market[0]['extra']} != {x[1] for x in CATALOG}:
+            sys.exit('unexpected app catalog for this test build')
     open(os.path.join(out, '.nojekyll'), 'w').close()
     print('site in %s (build %s, %d compiler headers, llvm.wasm.gz %.1f MB)' % (
         out, meta['build'], len(hdrs), os.path.getsize(os.path.join(tc, 'llvm.wasm.gz')) / 1e6))
