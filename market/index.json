@@ -1,0 +1,111 @@
+{
+ "versions": [
+  {
+   "sha": "29042c001e24463f2b2118f2b62261b567b245b9",
+   "name": "29042c0",
+   "date": "2026-12-22",
+   "layout": 4,
+   "api": 65748,
+   "apps": [
+    {
+     "at": 31793152,
+     "id": 1,
+     "flags": 4,
+     "room": 2048,
+     "size": 964,
+     "crc": 1064115793,
+     "api": 65748,
+     "ver": 257,
+     "name": "WEATHER"
+    },
+    {
+     "at": 31795200,
+     "id": 2,
+     "flags": 4,
+     "room": 2048,
+     "size": 876,
+     "crc": 2397022603,
+     "api": 65748,
+     "ver": 256,
+     "name": "HEARD"
+    },
+    {
+     "at": 31797248,
+     "id": 18,
+     "flags": 6,
+     "room": 2048,
+     "size": 1068,
+     "crc": 2614465771,
+     "api": 65748,
+     "ver": 258,
+     "name": "SYSTEM INFO"
+    },
+    {
+     "at": 31875072,
+     "id": 40,
+     "flags": 6,
+     "room": 4096,
+     "size": 2256,
+     "crc": 3402465048,
+     "api": 65748,
+     "ver": 256,
+     "name": "TASK MANAGER"
+    },
+    {
+     "at": 31879168,
+     "id": 0,
+     "flags": 0,
+     "room": 8192,
+     "size": 3192,
+     "crc": 3152638753,
+     "api": 65748,
+     "ver": 513,
+     "name": "FM RADIO"
+    }
+   ],
+   "extra": [
+    {
+     "name": "MIC EQ",
+     "sum": 2821078003,
+     "size": 3812,
+     "crc": 3425908872,
+     "api": 65748,
+     "file": "x-miceq.bin"
+    },
+    {
+     "name": "RX EQ",
+     "sum": 3410610652,
+     "size": 3368,
+     "crc": 3412379020,
+     "api": 65748,
+     "file": "x-rxeq.bin"
+    },
+    {
+     "name": "RX TUNER",
+     "sum": 214815469,
+     "size": 3772,
+     "crc": 2826299275,
+     "api": 65748,
+     "file": "x-rxtuner.bin"
+    },
+    {
+     "name": "FILTERTEST+",
+     "sum": 1158402340,
+     "size": 6872,
+     "crc": 3331792980,
+     "api": 65748,
+     "file": "x-filtertest.bin"
+    },
+    {
+     "name": "TX POWER+",
+     "sum": 730648737,
+     "size": 3444,
+     "crc": 725103737,
+     "api": 65748,
+     "file": "x-txplus.bin"
+    }
+   ],
+   "release": false
+  }
+ ]
+}

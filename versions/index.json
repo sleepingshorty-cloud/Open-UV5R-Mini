@@ -1,0 +1,29 @@
+{
+ "repo": "sleepingshorty-cloud/Open-UV5R-Mini",
+ "head": "29042c001e24463f2b2118f2b62261b567b245b9",
+ "built": "29042c0",
+ "toolchain": "9269a36c",
+ "toolchains": [
+  "9269a36c"
+ ],
+ "releases": [],
+ "branches": [
+  "main"
+ ],
+ "commits": [
+  {
+   "sha": "29042c001e24463f2b2118f2b62261b567b245b9",
+   "date": "2026-12-22",
+   "time": 1797939524,
+   "subject": "web: publish a single experimental build and five radio tools",
+   "branches": [
+    "main"
+   ],
+   "tips": [
+    "main"
+   ],
+   "switches": 24,
+   "fw": "e7192acc220079b2"
+  }
+ ]
+}

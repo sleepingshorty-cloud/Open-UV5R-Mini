@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Experimental · Open UV-5R Mini Flasher</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="img/app-180.png">
+<meta name="apple-mobile-web-app-title" content="Mini Test">
+<meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div>
+      <p class="brand">Open UV-5R Mini · Test fork</p>
+      <h1>Build and flash</h1>
+    </div>
+    <nav class="site-nav" aria-label="Pages">
+      <a href="index.html">About</a>
+      <a href="flash.html" aria-current="page"><span class="long">Build and flash</span><span class="short">Flash</span></a>
+      <a href="remote.html#remote"><span class="long">Remote control</span><span class="short">Remote</span></a>
+      <a href="remote.html#apps">Apps</a>
+      <a href="remote.html#tools">Tools</a>
+      <a href="https://megathelegend.github.io/Open-UV5R-Mini/wiki/index.html">Wiki</a>
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">Fork</a>
+    </nav>
+    <p class="build-id">site <code id="build-id">…</code></p>
+  </div>
+</header>
+
+<nav class="status" aria-label="Progress">
+  <div class="wrap status-row">
+    <div class="cell"><span class="k">Radio</span><span class="v" id="st-radio">not chosen</span></div>
+    <div class="cell"><span class="k">Stock file</span><span class="v" id="st-stock">not loaded</span></div>
+    <div class="cell"><span class="k">Loader patch</span><span class="v" id="st-patch">not loaded</span></div>
+    <div class="cell"><span class="k">Version</span><span class="v" id="st-ver">loading</span></div>
+    <div class="cell"><span class="k">Firmware</span><span class="v" id="st-fw">not built</span></div>
+    <div class="cell"><span class="k">Checks</span><span class="v" id="st-checks">–</span></div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <aside class="note lab-notice">
+    <strong>Highly experimental fork.</strong> Credit for Open UV-5R Mini goes to
+    <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND and contributors</a>.
+    For regular use, choose the <a href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">original flasher</a>.
+    <a href="index.html">Test features</a> · <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Report results in this fork</a>
+  </aside>
+  <p class="intro">Pick your radio, the apps and the features you want, build the firmware right here in the browser, and flash it to the radio
+    over a K1 programming cable. The compiler runs on this page, so nothing is uploaded anywhere and your stock file
+    stays on your computer. New here? The <a href="index.html">about page</a> explains what this is.</p>
+
+  <p class="note"><strong>Updating from version 1.0.22 or older?</strong> Newer versions need one full update over the cable. The Apps
+    page can't do it. After that one time, updates work from the Apps page again.</p>
+
+  <p id="phone-note" class="note" hidden>You're on a device that can't flash a radio. That takes a computer with Chrome or Edge
+    and the cable. You can look around, and build and download a file. The <a href="remote.html#apps">Apps</a> and
+    <a href="remote.html#remote">Remote</a> pages work over Bluetooth from an Android phone.</p>
+
+  <section class="step risk" aria-labelledby="h-risk">
+    <h2 id="h-risk" class="label">Before you start</h2>
+    <div class="body">
+      <p><b>Flashing can leave the radio unusable.</b> This combined build has only been checked on a PC and in emulation.
+        Before using the reduced TX presets on air, check power and harmonics into a rated load.
+        See the <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">measurements and limitations</a>.</p>
+      <p>The cable update mode lives in the app: it's our code that looks for <span class="upd-key">PTT-A</span> + <kbd>=</kbd> at power-on, not a
+        boot loader. So if a build crashes before it gets that far, you can't flash the radio over the cable any more.
+        Getting it back then means opening the case and using the chip's ROM mode, with wires on the G, M and P pads,
+        an ESP32 sending the keys, and a full flash backup you made beforehand
+        (<a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">TESTING.md</a> walks
+        through it).</p>
+      <p>Transmit stays inside the amateur bands unless you change TX LOCK. Only transmit where you're licensed to.</p>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="h-radio">
+    <h2 id="h-radio" class="label"><span class="n">1</span> Radio</h2>
+    <div class="body">
+      <p><b>What does the Hardware line in MENU › Radio Info say?</b></p>
+      <div class="choice" role="radiogroup" aria-label="Hardware version">
+        <label class="opt"><input type="radio" name="hw" value="17" autocomplete="off">
+          <span class="lcd">V1.7</span><span class="sub">supported</span></label>
+        <label class="opt"><input type="radio" name="hw" value="other" autocomplete="off">
+          <span class="lcd">V1.0</span><span class="sub">experimental</span></label>
+      </div>
+      <p class="small">Already running Open-UV5R-Mini? MENU › ABOUT shows the hardware version on newer builds. On an older
+        one, pick V1.0 if your radio needed Swap PTT-A and PTT-B.</p>
+      <p id="hw-msg" class="msg"></p>
+      <div id="q-fw" hidden>
+        <p><b id="q-fw-text">What firmware version does MENU › Radio Info show?</b></p>
+        <div class="choice" role="radiogroup" aria-label="Firmware version">
+        <label class="opt" id="o-fw27"><input type="radio" name="fwv" value="27" autocomplete="off">
+          <span class="lcd">V0.27</span><span class="sub">NRF radios</span></label>
+        <label class="opt" id="o-fw26"><input type="radio" name="fwv" value="26" autocomplete="off">
+          <span class="lcd">V0.26</span><span class="sub">hardware V1.0</span></label>
+        <label class="opt" id="o-fw04"><input type="radio" name="fwv" value="04" autocomplete="off">
+          <span class="lcd">V0.04</span><span class="sub">NRFB radios</span></label>
+        <label class="opt" id="o-fw05"><input type="radio" name="fwv" value="05" autocomplete="off">
+          <span class="lcd">V0.05</span><span class="sub">NRFB radios</span></label>
+        </div>
+      </div>
+      <div id="q-kind" hidden>
+        <p><b>Is it NRF or NRFB?</b> Switch the radio off, hold <kbd>8</kbd> and switch it on. For a second the screen shows it.</p>
+        <div class="choice" role="radiogroup" aria-label="Radio kind">
+        <label class="opt"><input type="radio" name="rkind" value="nrf" autocomplete="off">
+          <span class="lcd">5RMINI NRF</span></label>
+        <label class="opt"><input type="radio" name="rkind" value="nrfb" autocomplete="off">
+          <span class="lcd">5RMINI NRFB</span></label>
+        </div>
+        <p id="variant-msg" class="msg"></p>
+      </div>
+      <div id="files" hidden>
+        <p>The firmware goes into the radio's own stock update file, so the page needs two outside files. This site
+          does not hold Baofeng's file: your browser downloads it from where the
+          <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini#which-radio">README</a> links it. The patch comes
+          from this site (an unmodified copy, <a href="vendor/mm9pdy/LICENSE.md">MM9PDY's licence</a>). Each is
+          checked against its pinned SHA-256.</p>
+        <ul class="small">
+          <li><b>Stock file</b>: <span id="stock-text"></span></li>
+          <li><b>Loader patch</b>: from MM9PDY's Codeplug Studio project. The stock file lacks the small update
+            loader that writes a new app into flash; the patch adds it back, so the radio can take the update.</li>
+        </ul>
+        <div class="actions"><button id="b-fetch" type="button">Download both again</button></div>
+        <p class="small">Or load your own copies:</p>
+        <div class="file-row">
+          <label for="f-stock">Stock file<span class="fname" id="n-stock"></span></label>
+          <input type="file" id="f-stock" accept=".ufw">
+          <span id="m-stock" class="msg"></span>
+        </div>
+        <div class="file-row">
+          <label for="f-patch">Loader patch<span class="fname" id="n-patch"></span></label>
+          <input type="file" id="f-patch" accept=".json">
+          <span id="m-patch" class="msg"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="h-features">
+    <h2 id="h-features" class="label"><span class="n">2</span> Version, apps and features</h2>
+    <div class="body">
+      <div class="version">
+        <div class="ver-row">
+          <label for="ver">Version</label>
+          <select id="ver"></select>
+        </div>
+        <p id="ver-msg" class="msg"></p>
+      </div>
+      <div id="apps-h">
+        <h3 class="sub-h">Apps</h3>
+        <p>Which apps go into this build. <button id="b-apps-all" type="button" class="link">All</button>,
+          <button id="b-apps-none" type="button" class="link">none</button> or
+          <button id="b-apps-def" type="button" class="link">the usual ones</button>.</p>
+        <p id="app-room" class="small"></p>
+        <div id="app-picker"></div>
+      </div>
+      <details class="fold" id="feat-fold" open><summary><h3 class="sub-h">Features</h3></summary>
+      <p>The switches from this version's <code>features.mk</code>. Ticked means built in.
+        <button id="b-defaults" type="button" class="link">Reset to the defaults</button></p>
+      <p class="small">This page builds the current experimental version. Install the optional audio, filter and power editors from <a href="remote.html#apps">Apps</a>.</p>
+      <div id="features"></div>
+      </details>
+      <p class="small pc-cmd">The same build on a PC: <code id="make-cmd"></code></p>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="h-build">
+    <h2 id="h-build" class="label"><span class="n">3</span> Build</h2>
+    <div class="body">
+      <p>The first build downloads the compiler (21 MB, kept by the browser). After that a build takes a few seconds.</p>
+      <div class="actions">
+        <button id="b-build" type="button" class="primary">Build firmware</button>
+        <button id="b-dl-bin" type="button" disabled>Download firmware.bin</button>
+        <button id="b-dl-ufw" type="button" disabled>Download .ufw</button>
+      </div>
+      <div id="slot" class="slot" hidden>
+        <div class="slot-bar"><span id="slot-fill"></span></div>
+        <p class="small" id="slot-text"></p>
+      </div>
+      <details id="build-details">
+        <summary>Build log</summary>
+        <pre id="build-log" class="log"></pre>
+      </details>
+      <ul id="checks" class="checks"></ul>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="h-flash">
+    <h2 id="h-flash" class="label"><span class="n">4</span> Flash</h2>
+    <div class="body">
+      <div class="choice src" role="radiogroup" aria-label="What to flash">
+        <label class="opt"><input type="radio" name="source" value="build" checked autocomplete="off">
+          <span class="lcd">BUILD</span><span class="sub">the firmware built in step 3</span></label>
+        <label class="opt"><input type="radio" name="source" value="file" autocomplete="off">
+          <span class="lcd">MY FILE</span><span class="sub">your own .ufw or firmware.bin</span></label>
+        <label class="opt"><input type="radio" name="source" value="stock" autocomplete="off">
+          <span class="lcd">STOCK</span><span class="sub" id="stock-sub">back to Baofeng's firmware</span></label>
+      </div>
+      <div id="own" class="file-row" hidden>
+        <label for="f-own">Your file<span class="fname">open-uv5r-mini.ufw or build/fw/firmware.bin</span></label>
+        <input type="file" id="f-own" accept=".ufw,.bin">
+        <span id="m-own" class="msg"></span>
+      </div>
+      <p id="src-msg" class="msg small"></p>
+      <ul id="src-checks" class="checks"></ul>
+      <p id="serial-msg" class="msg"></p>
+      <ol class="howto">
+        <li>Plug the K1 cable into the radio and the computer.</li>
+        <li>Switch the radio off. Hold <b class="upd-key">PTT-A</b> and <kbd>=</kbd>, switch it on, and let go at <span class="lcd sm">UPDATE...</span></li>
+        <li>Press <b>Flash</b> and pick the cable's port.</li>
+      </ol>
+      <div id="rescue" class="rescue" hidden>
+        <p id="rescue-text"></p>
+        <label class="ack"><input type="checkbox" id="confirm" autocomplete="off"> I can open the case and recover this radio through
+          the ROM rescue mode, and I have a full flash backup of it.</label>
+      </div>
+      <div id="nrfb-risk" class="rescue" hidden>
+        <p><b>NRFB has been tried by fewer people than NRF.</b> If the update mode no longer starts, recovery over the cable may be impossible.
+        The 0x88 option below requires a waiting loader and a specific V0.05 failure.</p>
+        <label class="ack"><input type="checkbox" id="ack-nrfb" autocomplete="off"> <span>My radio shows <span class="lcd sm">5RMINI
+          NRFB</span> and I accept that fewer people have tried this.</span></label>
+      </div>
+      <label class="ack"><input type="checkbox" id="ack" autocomplete="off"> I have read the risks above. I flash this experimental build at my own risk.</label>
+      <div class="actions">
+        <button id="b-flash" type="button" class="primary" disabled>Flash</button>
+        <button id="b-cancel" type="button" disabled>Cancel</button>
+        <button id="b-dl-trace" type="button" disabled>Download byte log</button>
+      </div>
+      <details class="rescue" id="recovery" hidden>
+        <summary>Experimental recovery after 0x88 · NRFB V0.05 only</summary>
+        <p>Only for a failed full update on HW V1.7. Leave the affected radio in its waiting loader.
+        Use the original stock file in step 1 and a normal Open build or its .ufw above. Keep the tab visible.
+        This option waits up to 30 seconds at 9600 baud. It never starts a fresh update.</p>
+        <p>The loader checks the application and stops before the retained resources. This leaves 436 bytes
+        of the transfer unchecked. Resource problems remain. You may need to open the radio.
+        <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md">Read the recovery notes</a>.</p>
+        <label class="ack"><input type="checkbox" id="ack-recovery" autocomplete="off"> I verified the original NRFB V0.05 HW V1.7 identity and all 960 blocks followed by 0x88. I accept these risks.</label>
+        <button id="b-recovery" type="button" disabled>Choose port and recover</button>
+      </details>
+      <progress id="progress" max="1" value="0"></progress>
+      <pre id="flash-log" class="log"></pre>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="h-tools">
+    <h2 id="h-tools" class="label"><span class="n">5</span> Radio tools</h2>
+    <div class="body">
+      <p>These are for a radio that already runs Open-UV5R-Mini. Switch it on normally (no keys held), leave it on the
+        main screen and plug in the cable. They talk to it the same way CHIRP does, at 115200 baud.</p>
+      <h3 class="sub-h">Power-on picture</h3>
+      <p class="small">Any picture you like, cropped to the 128 × 128 screen, shown for a moment each time the radio
+        powers on. It's written to the external flash at 0x0C0000 and nothing else in there is touched. The build on
+        the radio needs saving switched on.</p>
+      <div class="pic-row">
+        <canvas id="pic" width="128" height="128" class="pic" aria-label="Picture preview"></canvas>
+        <div>
+          <div class="file-row">
+            <label for="f-pic">Picture<span class="fname">PNG, JPEG, GIF, WebP…</span></label>
+            <input type="file" id="f-pic" accept="image/*">
+          </div>
+          <label class="ack"><input type="checkbox" id="pic-fit" autocomplete="off"> Fit the whole picture (black bars)
+            instead of filling the screen</label>
+          <div class="actions">
+            <button id="b-pic-up" type="button" class="primary" disabled>Upload picture</button>
+            <button id="b-pic-read" type="button">Read from radio</button>
+            <button id="b-pic-off" type="button">No picture</button>
+            <button id="b-pic-dl" type="button" disabled>Download .bin</button>
+          </div>
+          <progress id="pic-progress" max="1" value="0"></progress>
+          <p id="pic-msg" class="msg"></p>
+        </div>
+      </div>
+      <h3 class="sub-h">Apps and remote control</h3>
+      <p class="small">Add, update and delete apps on the <a href="remote.html#apps">Apps page</a>, or watch the screen and
+        press the keys with the <a href="remote.html#remote">remote control</a>, over the cable or Bluetooth.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Open UV-5R Mini is an independent project. Baofeng didn't make it and doesn't support it. The compiler is
+    <a href="https://github.com/jvitkauskas/pi32v2-llvm">pi32v2-llvm</a> (Apache-2.0 with LLVM Exceptions) built
+    for WebAssembly. The FM and Bluetooth parts link JieLi's libraries from their public SDK
+    (<a href="sdk/LICENSE.jieli">Apache-2.0</a>). Source:
+    <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">sleepingshorty-cloud/Open-UV5R-Mini</a>.</p>
+</footer>
+<script type="module" src="app.js"></script>
+<script type="module" src="lib/pwa.js"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open UV-5R Mini · Experimental fork</title>
+<meta name="description" content="Community tests for MegaTheLEGEND’s Open UV-5R Mini firmware. Try the audio, receiver and power controls or read the NRFB V0.05 recovery notes.">
+<link rel="icon" href="img/app-192.png">
+<link rel="stylesheet" href="style.css">
+<style>
+body { margin: 0; line-height: 1.55 }
+.shell { width: min(1060px, 91%); margin: auto }
+header, .links, .actions, .foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.4rem }
+header { padding: 1.1rem 0; justify-content: space-between; font-weight: 600 }
+header a, .actions a { text-decoration: none }
+header a:hover, .actions a:hover { text-decoration: underline }
+.mono { font: 700 .85rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase }
+mark { color: #172019; background: #ffcd67; padding: .24em .55em }
+.hero { background: #102623; color: #f5faf6; padding: clamp(2rem,5vw,4rem) 0 }
+.hero .shell { display: grid; grid-template-columns: 1.65fr 1fr; gap: 2rem; align-items: center }
+.hero p { max-width: 59ch; color: #d3e2dd; margin: 1rem 0 }
+.hero h1 { font: 690 clamp(2.1rem,5.5vw,3.8rem)/1.07 var(--f-body); letter-spacing: -.04em; margin: 1.25rem 0; color: inherit }
+.hero a { color: #acedd3 }
+.hero .actions { margin-top: 1.6rem; gap: .75rem }
+.hero .actions a { font-weight: 650; color: #fff; padding: .7rem 1rem; border: 1px solid #91b6a7; border-radius: .24rem }
+.hero .actions .main { background: #a1e9c9; color: #112a21; border-color: #a1e9c9 }
+figure { margin: 0; text-align: center }
+figure img { width: min(100%, 230px); height: auto; border: 9px solid #060e0e; border-radius: 12px }
+img { image-rendering: pixelated; display: block; margin: auto }
+figcaption { margin-top: .8rem; color: #c9ded6; font: .85rem var(--f-mono) }
+section.block { padding: 2.2rem 0; border-bottom: 1px solid var(--rule) }
+.block h2 { font: 700 1.6rem/1.3 var(--f-body); margin: 0 0 .7rem }
+.block p { max-width: 80ch; margin: .4rem 0 1rem }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1.4rem 2rem; margin-top: 1.4rem }
+.grid article { border-top: 1px solid var(--rule); padding-top: 1.2rem }
+.grid img { float: right; width: 96px; height: auto; margin: 0 0 .4rem 1rem; border-radius: 4px }
+.grid h3 { font: 700 1.05rem var(--f-mono); margin: 0 0 .5rem }
+.grid p { font-size: .95rem; margin: 0 }
+.foot { padding: 1.5rem 0 2.5rem; font-size: .9rem }
+@media(max-width: 710px) {
+  .hero .shell { grid-template-columns: 1fr; gap: 1.5rem }
+  figure img { width: 144px }
+  .links { gap: .9rem; font-size: .9rem }
+}
+</style>
+</head>
+<body>
+<header class="shell">
+  <span class="mono">Open UV-5R Mini</span>
+  <nav class="links" aria-label="Test fork">
+    <a href="flash.html">Flasher</a><a href="remote.html#apps">Apps</a>
+    <a href="remote.html#remote">Remote</a><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini">Source</a>
+    <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues">Feedback</a>
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <div class="shell">
+    <div>
+      <mark class="mono">Highly experimental fork</mark>
+      <h1>Open UV-5R Mini</h1>
+      <p><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">MegaTheLEGEND’s repository</a> is the home of Open UV-5R Mini.
+        Full credit for the project, firmware and browser tools goes to MegaTheLEGEND and the contributors.</p>
+      <p>This fork gives volunteers a place to try proposed changes and report results.
+        We collect feedback here and offer tested changes to the main project for review.</p>
+      <div class="actions"><a class="main" href="https://megathelegend.github.io/Open-UV5R-Mini/flash.html">Original flasher ↗</a>
+        <a href="flash.html">Experimental flasher</a></div>
+    </div>
+    <figure><img src="apps/pictures/power_L.png" width="230" height="230" alt="Emulator showing L star next to FM on 145 MHz">
+      <figcaption>Hold 6 &nbsp; L* → M* → H* → P*</figcaption></figure>
+  </div>
+</section>
+<div class="shell">
+  <section class="block">
+    <h2>What you can test</h2>
+    <p>Install the experimental system first. The power levels, squelch menu and TX light are built in.
+      Choose the optional editors on the <a href="remote.html#apps">Apps page</a>. Screens below come from the emulator.</p>
+    <div class="grid">
+      <article><img src="apps/pictures/miceq.png" alt="MIC EQ with Clear selected">
+        <h3>MIC EQ</h3><p>Shape transmitted speech. Press MENU to save a profile that stays active after closing the editor.</p></article>
+      <article><img src="apps/pictures/rxeq.png" alt="RX EQ with Soft selected">
+        <h3>RX EQ</h3><p>Adjust speaker audio independently. Start at low volume and save ORIGINAL to reset.</p></article>
+      <article><img src="apps/pictures/rxtuner.png" alt="RX TUNER in DX mode">
+        <h3>RX TUNER</h3><p>Compare bandwidth, gain and squelch trim. <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/AUDIO-PROFILES.md">Profile guide</a></p></article>
+      <article><img src="apps/pictures/sql_custom.png" alt="Custom squelch threshold for level 3">
+        <h3>SQL LEVELS</h3><p>Adjust levels 1–9 in 0.5 dB steps. Each threshold applies to all channels using that level.</p></article>
+      <article><img src="apps/pictures/tx_light.png" alt="TX LIGHT set to OFF">
+        <h3>TX LIGHT</h3><p>Dim or blank the backlight while transmitting. <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-LIGHT-SQUELCH.md">Menu guide</a></p></article>
+      <article><h3>FILTERTEST+</h3><p>Compare FM receive filters. In the German menu, use ▲/▼ to select, MENU to toggle and 5 to save.
+        FM+FILTER pauses dual watch.</p></article>
+    </div>
+  </section>
+  <section class="block">
+    <h2>Power on 2 m and 70 cm</h2>
+    <p>Hold 6 to cycle through three reduced presets and calibrated HIGH (P). The transmit frequency selects the band.
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER.md">TX POWER+</a> is an optional editor.</p>
+    <p><strong>Check output and harmonics into a rated load before on-air use.</strong>
+      At 145 MHz the second harmonic was stronger on L than on H. At 435 MHz the lower presets gave inconsistent readings.
+      See the <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/TX-POWER-RF.md">measurements and limitations</a>.</p>
+  </section>
+  <section class="block">
+    <h2>NRFB V0.05 recovery after 0x88</h2>
+    <p>Only for original V0.05 hardware V1.7 with a waiting loader and a log showing all 960 blocks followed by 0x88.
+      This separate option in step 4 changes what the loader verifies. Retained resources can still be damaged.
+      <a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md">Read the recovery notes first.</a></p>
+  </section>
+  <section class="block">
+    <h2>Before trying a build</h2>
+    <p>This combined build has been checked on a PC and in emulation. Flashing can leave the radio unusable
+      and may require opening it for recovery. Use the original flasher for regular project builds.</p>
+    <p><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/issues/new/choose">Report a test in this fork</a> with the model, original firmware, hardware version,
+      build ID and steps. Remove personal data from logs. Keep stock firmware and backups private.</p>
+  </section>
+</div>
+</main>
+<footer class="shell foot"><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">Open UV-5R Mini by MegaTheLEGEND</a>
+  <a href="LICENSE.md">Licence</a><a href="https://github.com/sleepingshorty-cloud/Open-UV5R-Mini/blob/main/docs/THIRD-PARTY.md">Third-party credits</a></footer>
+</body>
+</html>
