@@ -39,11 +39,14 @@ typedef struct {
 	uint16_t     rx_tone;     /* radio/tones.h encoding (stock): 0 none, CTCSS 0.1 Hz, DCS index */
 	uint16_t     tx_tone;
 	uint8_t      power;       /* POWER_HIGH / POWER_LOW (store/calib.h) */
+	uint8_t      tx_slot;     /* 0 channel, 1..4 L/M/H/P. These three new fields occupy former padding. */
+	uint16_t     tx_drive;    /* BK4819 setting resolved from built-in or user levels on selection */
 	uint32_t     tx_freq;     /* 10 Hz; 0 = same as freq */
 	bool         rx_only;     /* a channel with no TX frequency */
 	uint8_t      ptt_id;      /* channel byte 13: bit 0 send the up code at TX start, bit 1 the down code at the end */
 	bool         wfm;         /* broadcast FM (WFM) on the MCU's FM receiver where it reaches (app.c, app/bcast.h);
 	                           * the radio core ignores it (the app parks the BK4819, RADIO_Park) */
+	uint8_t      tx_band;     /* band of the resolved setting, checked against the actual TX frequency */
 } Vfo_t;
 
 extern Vfo_t gVfo;
@@ -69,6 +72,7 @@ bool         RADIO_TxAllowed(void);
 const char  *RADIO_TxRefusalAt(uint32_t freq);   /* the same checks for a frequency the app asked for */
 const char  *RADIO_TxRefusal(void);        /* why transmit is refused here (for the screen), or 0 if allowed */
 bool         RADIO_StartTx(void);          /* false if refused */
+bool         RADIO_StartVoice(void);       /* normal speech PTT / VOX only */
 void         RADIO_EndTx(void);
 /* CW for the guarded RF table (app/rf.c): a carrier keyed with the PA gated and its bias ramped, so a mark starts and
  * ends inside the app's 4 + 1 + 5 ms budget (RF_RAMP_DOWN_MS + RF_DEAD_MS + RF_SETTLE_MS). The times are requested,

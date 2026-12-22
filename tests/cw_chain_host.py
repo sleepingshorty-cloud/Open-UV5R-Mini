@@ -28,6 +28,7 @@ def run(out, env, variant):
                         os.path.join(ROOT, 'tests', 'cw_chain_host.c'),
                         os.path.join(ROOT, 'src', 'app', 'rf.c'),
                         os.path.join(ROOT, 'src', 'radio', 'radio.c'), os.path.join(ROOT, 'src', 'radio', 'txlock.c'),
+                        os.path.join(ROOT, 'src', 'radio', 'voice.c'),
                         os.path.join(ROOT, 'src', 'variant', f'{variant}.c'), os.path.join(ROOT, 'src', 'store', 'calib.c'),
                         os.path.join(ROOT, 'src', 'store', 'channels.c'), os.path.join(ROOT, 'src', 'radio', 'tones.c'),
                         os.path.join(ROOT, 'src', 'app', 'battery.c'), os.path.join(ROOT, 'src', 'radio', 'scan.c'),

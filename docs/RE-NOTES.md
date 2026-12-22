@@ -816,6 +816,27 @@ there. With no calibration (blank, or the external flash not read) ours gives se
 this is inferred: its code reads the four bytes from a RAM block with `& 7` and no check, so a blank flash gives 7 if
 that block is a copy of the flash. The blank-flash case was not emulated.
 
+**[FM audio profiles](AUDIO-PROFILES.md)** use the tables above for 300 Hz and 3 kHz.
+The [BK4819 register list](https://alfaexploit.com/files/BK4819V3Registers_List_20201218.pdf)
+describes the filter bypass bits in `2B`, the shared compander switch in `31` bit 3 and the ratios in
+`28` and `29`. Restore the RX fields before applying TX gain or compression. Apply RX gain to
+the fresh `48` after a retune. The FM settings are global. A missing or invalid record leaves the
+radio's own settings in place.
+
+RX TUNER uses `43` bits 14:12 and 11:9 for the normal and weak-signal filters. Bit 5 doubles
+the nominal widths on a wide channel. The lower nine bits stay with the channel. The fixed gain
+path selects entry 3 in `7E` and uses `13` for the LNA, mixer and PGA. AFC is bypassed with `73`
+bit 4. The trim in half-dB counts moves both RSSI levels in `78`. Noise, glitches and RSSI are
+read from `65`, `63` and `67`. Register tests cannot establish RF sensitivity or selectivity.
+
+[Manual squelch](TX-LIGHT-SQUELCH.md) uses the high byte of `78` for opening and the low byte
+for closing. A count is nominally 0.5 dB from -160 dBm. At -118.5 dBm and a 3 dB gap the pair
+is `534D`. The radio applies RX TUNER's SQL TRIM only to automatic levels during normal FM
+reception. The table lives at external `0xA960` in Open's settings area. The TX light limit shares
+bits 2 to 4 of byte 29 in the display record at `0xA900`. Bytes 30 and 31 hold
+the complement and the D marker. The backlight uses PB7 for full or off
+and Timer 0 for dimming. The LCD continues drawing while blanked.
+
 **Receive and transmit set-up** (emulated on three radios' calibration and made-up calibration; the stock V0.04 app
 against V0.27 after the init). NRFB writes V0.04's, NRF keeps V0.27's:
 
@@ -1112,6 +1133,15 @@ Every build uses it since 1.0.1 (before, only DEBUGGING builds): MENU → ABOUT,
 soft reset. On Sean's radio a first try (debug build) restarted but the PC found nothing; the USB pins are given
 back since. Not yet seen to work, and not tried in a release build.
 
+## NRFB V0.05 loader verification
+
+In the 1.1.2 UART loader model, a payload CRC mismatch at RAM `0xC6F4`
+returns 20, mapped to `0x88` at `0xC74E`. A zero word at entry offset
+14 continues to the next area. The tone header at SoC `0x7BE4C` covers
+data up to `0x939FC` exclusive. A cable update ends at `0x7C000`.
+On one GT-5R Mini, the retained bytes accounted for a CRC mismatch
+measured twice after [recovery](NRFB05-RECOVERY.md).
+
 ## Bootloader: what it checks before it starts the app (2026-11-28)
 
 Stock V0.27's `uboot.boot` (ENC key `0xFFFF`; 16-byte bank header, one bank of 8152 bytes loaded at `0x4000`, data CRC
@@ -1141,3 +1171,19 @@ tone allowance. No new RF register setting or hardware timing fact is inferred. 
 ### NAME + FREQ display
 
 The standard build includes 9x12 channel-name and 6x6 detail fonts. Twelve-character names fit on one line in NAME mode, including RX-only channels. NAME + FREQ uses the same name font above a smaller frequency row. Both optional font slots remain available. The logical fourth choice is stored in MODE_REC bytes 29–31 (0xA91D–0xA91F): A/B flag bits, their complement, and marker D. SET_DISP_A/B remain 0/1/2, with NAME as the NAME + FREQ fallback. Old PR value 3 migrates before the stock log is saved. CHIRP sees NAME and leaves the private record intact; selecting FREQ or NUMBER clears the corresponding override on reload. No new flash allocation. See [NAME-FREQUENCY](NAME-FREQUENCY.md).
+
+## TX POWER
+
+TXP4 reads the three TX POWER+ 1.1 slots on the POWER shortcut. The actual TX frequency and channel HIGH/LOW select the row. The UI shows L/M/H/P while the channel format stays unchanged.
+
+See [TX POWER+ measurements and implementation](TX-POWER.md) for the TXP3 and TXP4 tests. At 435 MHz HIGH, the same unit needed bias 88 and 120 for the low and middle targets with gains 0/1 and 0/5 respectively. At 145 MHz on one NRFB, lowering bias alone with both gains at 7 left 27.9 dBm at bias 1. With that bias and Gain 1 at 0, Gain 2 selected 20 dBm at 1 and 27 dBm at 5.
+
+The 1.0.26 port includes the two sets of drive codes in firmware. TX in [144, 146) MHz uses the 145 MHz settings and TX in [430, 440) MHz uses the 435 MHz settings. Calibration and TX restrictions use the actual TX frequency. P selects calibrated HIGH. The optional editor keeps SYS_FEATURE_TXPOWER (0xD518, revision 1) and the 250-byte format of TX POWER+ 1.1.
+
+The main screen adds a star for slots 1 to 4. A change from LOW to L or HIGH to H redraws the tag even when the letter stays the same.
+
+On one NRFB UV-5R Mini using build 069b59a, the 290 MHz peak was about 11.5 dB higher on L than on H during 145 MHz FSK bursts. At 435 MHz, changing Gain 1 from 0 to 1 at bias 120 and Gain 2 at 5 raised the fundamental by 12 dB. The setup used a nominal 40 dB attenuator. Path loss at each frequency and analyzer linearity remain unverified. See the [bench setup and spectra](TX-POWER-RF.md).
+
+The channel extension records the source in bits 7..4 of byte 18. Codes 9 to 11 require an editor slot, 12 selects P and 13 to 15 recall built-in L, M or H. Removing an editor therefore cannot silently change a saved user level to a built-in value. Bits 3..0 still store squelch. Byte 19 covers both fields.
+
+Register 0x36 bits 5..3 and 2..0 tune Gain 1 and Gain 2 (BK4819 V3 register list, 2020-12-18, p. 5). Keep bits 7..6 from the channel and check each field separately against 0xD7 on LOW and 0xFF on HIGH. Each of 25 TX frequency and H/L combinations has three manual presets. Key 4 restores the channel. The target names do not indicate measured power. On a V1.7 NRFB, reading register 0x36 during PTT on TXP1 at 145 MHz gave 0x14FF with bias 20 on HIGH.

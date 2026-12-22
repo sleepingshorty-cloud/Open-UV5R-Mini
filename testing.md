@@ -1,5 +1,14 @@
 # To test on a radio
 
+## Experimental fork
+
+- [ ] Build at the fork's flash page. Record the hardware, original version and build ID. Confirm normal boot and cable update mode on the combined build.
+- [ ] Install the five optional tools from Apps. Save each voice profile, reboot, then compare with ORIGINAL.
+- [ ] Check FILTERTEST+ at low volume, save with 5, select FM+FILTER and return to normal FM.
+- [ ] Combine NAME + FREQ on both sides with TX LIGHT, then restart and verify both. Check manual SQL on two channels sharing a level.
+- [ ] Into a rated load, check all four levels on both bands. Record unwanted emissions and the whole measurement setup.
+- [ ] Only on an already affected NRFB V0.05 radio with a full 0x88 log, test the [browser recovery](docs/NRFB05-RECOVERY.md). Keep both logs and check boot and resource use.
+
 What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a box when it works; write what happened next to it when it doesn't. How to flash, and the risks: [docs/TESTING.md](docs/TESTING.md).
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
@@ -26,6 +35,12 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - [ ] Receive, transmit, menu, settings and channels are as before
 - [ ] Every app opens: APPS, BLUETOOTH, ABOUT → SYSTEM INFO
 - [ ] After a day of use: no restarts, nothing odd on the screen
+
+## NRFB V0.05 [recovery after 0x88](docs/NRFB05-RECOVERY.md)
+
+- [x] One GT-5R Mini booted Open 1.0.25 after a one-off recovery over the cable. The owner confirmed that the menu worked.
+- [ ] On an independently affected unit with a known V0.05 history and a waiting loader, verify the CLI, restart and menu. Keep the trace and the image hash.
+- [ ] Compare resource checksums with those from a known-good V0.05 unit. Verify the affected functions before wider use.
 
 ## 2. Task manager (SYSTEM → TASK MANAGER)
 
@@ -853,6 +868,21 @@ transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.m
 - [ ] PTT pressed again during the roger or the down code: the new transmission starts cleanly
 - [ ] With the FM radio playing (it has the DAC), the tones still go out; heard locally through the radio chip as before
 
+## TX light and squelch
+
+- [ ] Try TRANSMIT > TX LIGHT with both PTT keys and VOX. Check OFF, a dim limit, a lower normal brightness, a transmit refusal and the backlight timeout. Check that the normal screen returns on a key or signal.
+- [ ] In CHANNEL > SQL LEVELS, change one level with a number and the arrows. Check the CUSTOM note under SQUELCH, a second channel on the same level, another level, both bands and a cold start. Restore AUTO with 0.
+- [ ] Measure opening and closing with a signal generator. Check two gap values, a receive tone, monitor, scan and dual watch. Compare AUTO and manual levels with RX TUNER saved and closed.
+
+## FM audio profiles
+
+- [ ] Measure [peak FM deviation](docs/AUDIO-PROFILES.md#checking-microphone-deviation) on WIDE and NARROW for ORIGINAL, CLEAR, PUNCH and a documented CUSTOM setting. Record the build, mic gain, tone frequency and input level.
+
+- [ ] Save an RX EQ and a MIC EQ profile, reboot and check reception and both PTT keys from the main screen. Compare audio and deviation into a rated load, including the first syllable. Check power selection and repeater offsets.
+- [ ] Compare the [RX TUNER](docs/AUDIO-PROFILES.md) presets on a weak FM signal and near a strong adjacent signal. Check narrow and wide, SQL 0, both bands, dual watch and return from AM. Record intelligibility or SINAD at the same input level.
+- [ ] Try fixed gain and AFC in CUSTOM. Save, exit, change channel and restart. Verify the saved selection and verify that an unsaved preview is discarded.
+- [ ] Check that another app can run in the background. Restore each profile with 1 and MENU. Check the original sound after restart.
+
 ## Update window (web pages)
 
 - [ ] Apps page, Update all (or one app): a window in the middle of the page says what it is doing (building, press MENU, sending), shows a bar with a percentage, and says not to leave the page; it cannot be closed with Esc until the work ends, then it has a Close button
@@ -902,3 +932,18 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 
 - [ ] A CP2102 K1 cable on V1.0: with no answer after half the wait, the flasher turns DTR and RTS on and the radio answers (the reporter found the radio answers only with them on). The page names PTT-B for V1.0.
 - [ ] A cable that works today (CH340, FTDI, PL2303) still answers at the first ping, with DTR and RTS off.
+
+## TX POWER
+
+- [x] TXP4 on one NRFB. Check L/M/H/P at 145 and 435 MHz HIGH. Adjust 435 MHz L and M, save each and recall after reopening TX POWER+. See [measurements](docs/TX-POWER.md).
+- [x] TXP3 and TX POWER+ 1.1 on one NRFB V1.7 at 145.000 MHz HIGH. Measure the [profile settings](docs/TX-POWER.md) with manual PTT. Save slots 1–3, reopen the app and check each recalled code on screen.
+- [x] On d61fbd6 with the editor, compare L, M and H through a repeater about 12 km away. H gave clear speech. P was not tested.
+- [ ] On a radio without TX POWER+, hold 6 on each band. Check L/M/H/P without setup and the normal HIGH/LOW shortcut outside the two bands. Check the band edges.
+- [ ] With an existing editor, change only M. Verify built-in L and H, the edited M and calibrated P. Check that removing an editor locks stored user levels and leaves built-in selections usable.
+- [ ] Check a LOW repeater memory (439.025 RX, 431.425 TX). Set M in CHANNEL > TX POWER. Hold 6 on a second channel to select L. Verify both after a cold start, edit squelch and check the repeater pair. Select LOW to remove a preset.
+- [ ] Hold LAMP on CHANNEL > TX POWER. Check the note about output variation. Compare LOW and HIGH with `L*` and `H*` on both sides, including a shift and split tones.
+- [ ] Try F then 6 and mapped POWER, the L/M/H/P letters, short digit entry and temporary VFO selection. Check OFF, receive-only channels, a missing profile and TX refusal.
+- [ ] With TX POWER+ 1.4, edit on HIGH away from the reference frequency and recall elsewhere in the band. Check a manual override, key 4, a renamed editor and duplicate editors.
+- [ ] Repeat the [145 and 435 MHz FSK captures](docs/TX-POWER-RF.md) on the current build without an editor. Use a rated load. Check the reference readings on 435 MHz L and output on M. The earlier automated run used saved profiles.
+- [ ] Compare a second unit with the same signal, drive codes and analyzer settings. Record the model, build, battery state and path loss at the fundamental and each harmonic for each run.
+- [ ] Verify the 290 and 870 MHz readings with calibrated rejection of the fundamental at the analyzer input. Measure maximum PEP separately. Check voice FM, harmonics and current on L/M/H/P across battery states.

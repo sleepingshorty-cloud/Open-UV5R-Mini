@@ -51,6 +51,7 @@ def main():
     ap.add_argument('--ptt-no-pulls', action='store_true', help='model lost paddle pull-ups at startup and trace CW sidetone')
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
     ap.add_argument('--lcd', action='store_true', help='with --serve: the display is drawn, and LCD prints the screen')
+    ap.add_argument('--voice-chip', choices=['4819', '4829'], help='with --serve: model the chip ID across reset and trace audio fields at TX start')
     ap.add_argument('--tones', action='store_true', help='with --serve: the BK4819 tone registers (0x30, 0x70-0x72) and the DAC sidetone (FMRX_Tone2, answered as played) as event lines')
     ap.add_argument('--pins', action='store_true', help='with --serve: changes of the lamp/backlight/LED pins and the P33 red LED, as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
@@ -176,6 +177,10 @@ def main():
 
     def ptt_now():                               # a timed hold ends by itself (the link is not read while sending)
         if ptt[1] and clock[0] >= ptt[1]:
+            if a.pins:
+                # Last sample with PTT still held. UART is unavailable during TX.
+                regs = (0x1E5040, 0x1E0400, 0x1E040C, 0x1E511C)
+                print('#ptt-light ' + ' '.join('%x' % p.regs.get(addr, 0) for addr in regs), flush=True)
             ptt[0] = ptt[1] = 0
         return ptt[0]
     p.read_hooks[0x1E5004] = lambda base: 0xFFFF & ~ptt_now()
@@ -431,6 +436,8 @@ def main():
             return fsk and bk.get(0x59, 0) & 0x1000 and bk.get(0x3F, 0) & 0x1000
 
         def bk_read(c):
+            if a.voice_chip and c.R[0] == 0:
+                return ret(int(a.voice_chip, 16))
             if c.R[0] == 0x0C and (fsk_there() or bk.get(0x59, 0) & 0x800):
                 return ret(1 | (2 if bk.get(0x30, 0) and signal[0] in (1, bk.get(0x38, 0) | bk.get(0x39, 0) << 16) else 0))   # the squelch's bit beside the interrupt's, as the chip has it
             if c.R[0] == 0x0C and dtmf and signal[0] == 1:
@@ -452,6 +459,9 @@ def main():
         def bk_write(c):
             r, v = c.R[0], c.R[1]
             bk[r] = v
+            if a.voice_chip and r == 0x30 and v == 0xC1FE:
+                fields = (0x13, 0x28, 0x29, 0x2B, 0x31, 0x43, 0x44, 0x45, 0x74, 0x7D, 0x7E)
+                print('#voice ' + ' '.join('%02x=%04x' % (reg, bk.get(reg, 0)) for reg in fields), flush=True)
             if a.tones and r in (0x30, 0x70, 0x71, 0x72):
                 print('#tone %d %02X %04X' % (clock[0], r, v), flush=True)
             if r == 0x59 and v & 0x8000:

@@ -165,12 +165,16 @@ int main(void)
 	gAppsUptimeMs += 4000;
 	ok(APP_Save(0x4B455953u, buf + 32, 32) == 32, "after 5 s: saved, in the other sector");
 	ok(head_word(0, 1) == 1u && head_word(1, 1) == 2u, "the sectors go round: sequence 1 then 2");
+	ok(APPDATA_Record(a, 0x4B455953u, out, 32) && !memcmp(out, buf + 32, 32), "read the latest profile without changing owner");
+	ok(!APPDATA_Record(a, 0x4B455953u, out, 31) && !APPDATA_Record(a, 0x4B455954u, out, 32),
+	   "a different profile size or key is refused");
 	ok(APP_Load(0x4B455953u, out, sizeof out) == 32 && memcmp(out, buf + 32, 32) == 0,
 	   "the newest record is the one an app gets");
 
 	/* a damaged newest record leaves the older one */
 	memset(out, 0, sizeof out);
 	s_flash[1][DATA_HEAD] ^= 0xFFu;
+	ok(APPDATA_Record(a, 0x4B455953u, out, 32) && !memcmp(out, buf, 32), "the profile reader also falls back on a damaged CRC");
 	ok(APP_Load(0x4B455953u, out, sizeof out) == 32 && memcmp(out, buf, 32) == 0,
 	   "the newest damaged: the older valid one wins");
 	ok(head_word(1, 1) == 2u, "(the damaged sector still says sequence 2; its CRC refuses it)");
@@ -272,6 +276,35 @@ int main(void)
 	gAppsUptimeMs += 6000; s_cut_call = 0; s_fail_erase = true;
 	ok(APP_Save(9, buf + 1, APPDATA_CAPACITY) == 0 && APP_Load(9, out, sizeof out) == APPDATA_CAPACITY
 	   && !memcmp(out, buf, APPDATA_CAPACITY), "erase failure retains the previous full record");
+
+	fresh();
+	uint16_t levels[3];
+	uint8_t profile[250] = {0};
+	uint8_t row[] = {1,2,3,4,1,1,205,1,5,63};
+	memcpy(profile + 240, row, sizeof row);
+	APPDATA_Open(a);
+	ok(!APPDATA_TxLevels(a, 0x04030201, levels), "ignore unrelated data");
+	ok(APP_Save(0x47503131u, profile, 250) == 250, "save TX POWER+ format");
+	APPDATA_Init();
+	APPDATA_Open(b);
+	ok(APPDATA_TxLevels(a, 0x04030201, levels) && levels[0] == 0x101 && levels[1] == 0x501 &&
+	   levels[2] == 0x3FCD, "read the last profile after restart");
+	ok(!APPDATA_TxLevels(a, 0x84030201, levels), "HIGH and LOW remain separate");
+	ok(APP_Save(123, buf, 8) == 8 && APP_Load(123, out, 8) == 8, "other owner still open");
+	ok(APPDATA_TxLevels(a, 0x04030201, levels), "other save left profiles intact");
+
+	APPDATA_Open(a);
+	gAppsUptimeMs += 6000;
+	ok(APP_Save(123, buf, 8) == 8 && !APPDATA_TxLevels(a, 0x04030201, levels),
+	   "newer unrelated record supersedes the older TX format");
+	s_flash[1][DATA_HEAD] ^= 0xFF;
+	ok(APPDATA_TxLevels(a, 0x04030201, levels), "torn write retains the earlier profile");
+	s_flash[0][DATA_HEAD] ^= 0xFF;
+	ok(APPDATA_TxLevels(a, 0x04030201, levels) < 0, "detect damaged profiles when both CRCs fail");
+	fresh();
+	APPDATA_Open(a);
+	ok(APP_Save(0x47503131u, profile, 249) == 249 && APPDATA_TxLevels(a, 0x04030201, levels) < 0,
+	   "refuse a truncated profile even with a valid CRC");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;

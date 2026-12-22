@@ -34,7 +34,9 @@ typedef struct {
 	uint8_t  tone_kind;     /* UI_TONE_* */
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
-	bool     narrow, high_power;
+	bool     narrow;
+	char     power_letter;  /* channel H/L, profile L/M/H/P, custom C or locked ! */
+	bool     power_preset;  /* add a star to a preset, even when its letter matches the channel */
 	bool     channel_name;  /* a named memory in NAME or NAME + FREQ mode */
 	bool     name_freq;     /* memory name and frequency on separate rows */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */

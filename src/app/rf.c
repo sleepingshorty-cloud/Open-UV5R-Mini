@@ -61,7 +61,7 @@ static struct {
 	uint32_t    freq, old, old_tx, deadline, gap_until;
 	uint16_t    max_ms;
 	uint8_t     flags, why, mode;      /* mode: RF_MODE_AS_IS or RF_MODE_CW (the request's) */
-	uint8_t     old_power;             /* the user's, put back with the frequency */
+	uint8_t     old_power, old_slot;             /* the user's, put back with the frequency */
 } s_rf __attribute__((section(".ram2.rf")));
 static uint32_t s_service_last[3] __attribute__((section(".ram2.rfservice")));   /* display/BT/serial, in a session */
 _Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 32, "the RF state's .ram2 budget changed");
@@ -133,6 +133,7 @@ static bool rf_close(void)            /* the app is done with it: both VFO field
 			gVfo.freq = s_rf.old;
 		gVfo.tx_freq = s_rf.old_tx;   /* a channel's TX offset is the user's, not ours */
 		gVfo.power = s_rf.old_power;
+		gVfo.tx_slot = s_rf.old_slot;
 	}
 	s_rf.old = s_rf.old_tx = 0;
 	s_rf.flags &= (uint8_t)~(S_PREP | S_TUNED | S_SESSION);
@@ -261,11 +262,15 @@ uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 	}
 	s_rf.freq = freq;                  /* also kept for RF_Why(): a CW refusal shows the core's own words */
 	s_rf.old_power = gVfo.power;      /* the checks below are for the level asked for */
-	if (power != RF_POWER_CALIBRATED)
+	s_rf.old_slot = gVfo.tx_slot;
+	if (power != RF_POWER_CALIBRATED) {
+		gVfo.tx_slot = 0;              /* an explicit LOW request must never inherit a HIGH profile */
 		gVfo.power = power == RF_POWER_LOW ? POWER_LOW : POWER_HIGH;
+	}
 	if (mode == RF_MODE_CW ? RADIO_CwTxRefusalAt(freq) != 0 : RADIO_TxRefusalAt(freq) != 0) {
 		why_set(mode == RF_MODE_CW ? REASON_CW : REASON_BAND);   /* the radio's own words are in its refusal; the app gets a reason */
 		gVfo.power = s_rf.old_power;
+		gVfo.tx_slot = s_rf.old_slot;
 		return 0;
 	}
 	s_rf.old = gVfo.freq;

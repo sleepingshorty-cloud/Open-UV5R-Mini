@@ -2,9 +2,11 @@
 #include <stdio.h>
 #include <string.h>
 #include "radio/scanskip.h"
+#include "driver/backlight.h"
 #include "radio/scan.h"
 #include "radio/radio.h"
 #include "store/settings.h"
+#include "store/calib.h"
 #include "app/keys.h"
 #include "ui/theme.h"
 #define APP_TICK_MS 10u
@@ -22,7 +24,7 @@ static ScanSkip_t s_skip;
 static uint16_t s_vfo_mode[2], s_mode[2];
 static uint8_t s_display[2];
 static bool store_fail;
-static uint8_t s_zone[2], s_skip_time, s_active, s_entry_len;
+static uint8_t s_zone[2], s_skip_time, s_active, s_entry_len, s_tx_light;
 static bool s_one, s_mr, gAppsFlashOk = true, s_wait_release;
 static int s_ch, s_screen;
 static char s_ch_name[17], message[32];
@@ -55,11 +57,12 @@ static void scan_start(int dir) { SCAN_Start(dir, SCAN_RESUME_CARRIER, APP_TICK_
 static void scan_hop(void) { hops++; }
 static void key_main(KEY_Code_t k) { (void)k; }
 static void lamp_step(void) { }
+static const char *profile;
+static const char *power_shortcut(void) { return profile; }
 static void menu_change(int menu, int dir) { (void)menu; (void)dir; }
 static void channel_keep(void) { }
 static void light_wake(void) { }
 static void changed(void) { }
-static void save_soon(void) { }
 static void note(const char *s, uint16_t color) { (void)color; snprintf(message, sizeof message, "%s", s); }
 #include "app_scanskip.inc"
 
@@ -97,6 +100,16 @@ int main(void) {
     assert(!display_load() && s_display[1] == 0);
     gStock.raw[SET_DISP_B] = 255;
     assert(display_load() && s_display[1] == 0 && gStock.raw[SET_DISP_B] == 0);
+
+    /* A profile can cancel its own key save, never a pending settings change. */
+    profile = "POWER L";
+    s_save_due = SAVE_KEY;
+    key_action(KA_POWER); assert(s_save_due == SAVE_NONE);
+    save_soon();
+    key_action(KA_POWER); assert(s_save_due == SAVE_DUE);
+    profile = NULL;
+    s_save_due = SAVE_KEY;
+    key_action(KA_POWER); assert(s_save_due == SAVE_DUE);
     /* Unset and invalid old records default to session. */
     memset(record, 0xff, sizeof record);
     s_skip_time = 3; mode_load(); assert(s_skip_time == 0);
@@ -105,13 +118,25 @@ int main(void) {
     s_zone[0] = 3; s_zone[1] = 7; s_one = true;
     s_key_act[K_EQ] = KA_TEMP_SKIP; s_key_act[K_EQ2] = KA_TEMP_SKIP;
     for (unsigned i = 0; i < 4; i++) {
+        s_tx_light = (uint8_t)(i + 1);
         s_skip_time = (uint8_t)i; mode_save();
         unsigned count = writes; mode_save(); assert(writes == count);
         s_skip_time = 255; s_key_act[K_EQ] = s_key_act[K_EQ2] = KA_NONE;
+        s_tx_light = 0;
         mode_load();
+        assert(s_tx_light == i + 1);
         assert(s_skip_time == i && s_one && s_zone[0] == 3 && s_zone[1] == 7);
         assert(s_key_act[K_EQ] == KA_TEMP_SKIP && s_key_act[K_EQ2] == KA_TEMP_SKIP);
     }
+    record[29] = 4; record[30] = 'L'; mode_load(); assert(s_tx_light == 4);
+    s_display[0] = 3; s_display[1] = 3;
+    gStock.raw[SET_DISP_A] = gStock.raw[SET_DISP_B] = 0;
+    assert(mode_save());
+    s_tx_light = 0; s_display[0] = s_display[1] = 0;
+    mode_load();
+    assert(!display_load() && s_display[0] == 3 && s_display[1] == 3 && s_tx_light == 4);
+    record[29] = 5; mode_load(); assert(s_tx_light == 0);
+    record[29] = 4; record[30] = '?'; mode_load(); assert(s_tx_light == 0);
     record[27] = 4; mode_load(); assert(s_skip_time == 0);
     record[27] = 1; record[28] = '?'; mode_load(); assert(s_skip_time == 0);
     unsigned saved = writes;

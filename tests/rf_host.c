@@ -86,10 +86,12 @@ int main(void)
 		uint8_t was = gVfo.power, h;
 
 		gVfo.power = POWER_HIGH;
+		gVfo.tx_slot = 4;
 		h = RF_Request(14500000u, RF_POWER_LOW, 0, 1000u);
-		ok(h && gVfo.power == POWER_LOW, "RF_POWER_LOW: the session is at low power");
+		ok(h && gVfo.power == POWER_LOW && !gVfo.tx_slot, "RF_POWER_LOW: the session is at low power");
 		RF_Release(h);
-		ok(gVfo.power == POWER_HIGH, "released: the user's power is back");
+		ok(gVfo.power == POWER_HIGH && gVfo.tx_slot == 4, "released: the user's power is back");
+		gVfo.tx_slot = 0;
 		gVfo.power = was;
 		s_apply = 0;
 	}

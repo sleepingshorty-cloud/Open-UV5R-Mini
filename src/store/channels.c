@@ -61,14 +61,31 @@ bool CHANNEL_Decode(const uint8_t rec[CHANNEL_SIZE], Channel_t *ch)
 	return true;
 }
 
-bool CHANNEL_Load(uint16_t n, Channel_t *ch)
+/* Only use the upper nibble of our checksummed extension. Stock power
+ * remains the fallback for firmware that does not know these codes. */
+static uint8_t profile_of(const uint8_t *rec)
+{
+	unsigned tag = rec[18] >> 4;
+	return tag >= 9 ? (uint8_t)(tag - 8) : 0;
+}
+
+bool CHANNEL_LoadProfile(uint16_t n, Channel_t *ch, uint8_t *level)
 {
 	uint8_t rec[CHANNEL_SIZE];
 
 	if (n >= CHANNEL_COUNT)
 		return false;
 	EXTFLASH_Read((uint32_t)n * CHANNEL_SIZE, rec, sizeof rec);
-	return CHANNEL_Decode(rec, ch);
+	if (!CHANNEL_Decode(rec, ch))
+		return false;
+	if (level)
+		*level = ch->has_ext && ch->tx ? profile_of(rec) : 0;
+	return true;
+}
+
+bool CHANNEL_Load(uint16_t n, Channel_t *ch)
+{
+	return CHANNEL_LoadProfile(n, ch, 0);
 }
 
 /* Bind a suffix to its RX frequency and exact stock name. A legacy programmer changing either makes it stale.
@@ -274,14 +291,26 @@ int CHANNEL_Rename(uint16_t n, const char *name)
 	return STORE_Put(32u * n, rec);
 }
 
-int CHANNEL_Save(uint16_t n, const Channel_t *ch)
+static int save_channel(uint16_t n, const Channel_t *ch, int level)
 {
 	uint8_t old[CHANNEL_SIZE], rec[CHANNEL_SIZE];
 
-	if (n >= CHANNEL_COUNT || !ch->rx)
+	if (n >= CHANNEL_COUNT || !ch->rx || level > 7)
 		return -1;
 	EXTFLASH_Read((uint32_t)n * CHANNEL_SIZE, old, sizeof old);
 	CHANNEL_Encode(rec, ch, old);
+	Channel_t before;
+	bool tagged = profile_of(old) && CHANNEL_Decode(old, &before) && before.has_ext;
+	if (level < 0) {                     /* an edit through the original channel API */
+		level = tagged && before.rx == ch->rx && before.tx == ch->tx &&
+		        before.low_power == ch->low_power ? profile_of(old) : 0;
+	}
+	if (ch->has_ext || tagged) {
+		rec[18] &= 15u;
+		if (level && ch->tx)
+			rec[18] |= (uint8_t)((8 + level) << 4);
+		rec[19] = (uint8_t)(0x5Au ^ (uint8_t)(rec[16] + rec[17] + rec[18]));
+	}
 #if CHANNEL_NAMES16
 	uint8_t tail[8];
 	Channel_t previous;
@@ -299,6 +328,18 @@ int CHANNEL_Save(uint16_t n, const Channel_t *ch)
 	}
 #endif
 	return STORE_Put((uint32_t)n * CHANNEL_SIZE, rec);
+}
+
+int CHANNEL_Save(uint16_t n, const Channel_t *ch)
+{
+	return save_channel(n, ch, -1);
+}
+
+int CHANNEL_SaveProfile(uint16_t n, const Channel_t *ch, uint8_t level)
+{
+	if (level && (!ch->has_ext || !ch->tx))
+		return -1;
+	return save_channel(n, ch, level);
 }
 
 int CHANNEL_Delete(uint16_t n)

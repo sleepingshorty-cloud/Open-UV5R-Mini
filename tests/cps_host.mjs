@@ -227,6 +227,22 @@ test('our own bytes 16-19 are read and written with the check byte', () => {
   assert.equal(ch.squelch, 7);
   assert.equal(rec[19], (0x5A ^ ((rec[16] + rec[17] + rec[18]) & 0xFF)) & 0xFF);
 });
+test('the channel TX slot survives unrelated edits and clears on a new TX frequency', () => {
+  const rec = Cps.encodeChannel(Cps.newChannel({ rx: 43902500, tx: 43142500, hasExt: true, lowPower: true }), null);
+  rec[18] = 0xA3;
+  rec[19] = 0x5A ^ ((rec[16] + rec[17] + rec[18]) & 255);
+  const ch = Cps.decodeChannel(rec);
+  assert.equal(Cps.encodeChannel({ ...ch, squelch: 6 }, rec)[18], 0xA6);
+  assert.equal(Cps.encodeChannel({ ...ch, tx: 43500000 }, rec)[18], 3);
+  assert.equal(Cps.encodeChannel({ ...ch, lowPower: false }, rec)[18], 3);
+  const replaced = Cps.encodeChannel({ ...ch, hasExt: false, tx: 43500000 }, rec);
+  assert.equal(replaced[18], 3);
+  assert.ok(Cps.decodeChannel(replaced).hasExt);
+  rec[18] = 0xF3;
+  rec[19] = 0x5A ^ ((rec[16] + rec[17] + rec[18]) & 255);
+  assert.equal(Cps.encodeChannel({ ...ch, squelch: 6 }, rec)[18], 0xF6);
+  assert.equal(Cps.encodeChannel({ ...ch, tx: 43500000 }, rec)[18], 3);
+});
 test('a name ends at 12 characters and pads with zero', () => {
   const rec = Cps.encodeChannel(Cps.newChannel({ rx: 14550000, name: 'ABCDEFGHIJKL' }), null);
   assert.equal(Cps.decodeChannel(rec).name, 'ABCDEFGHIJKL');

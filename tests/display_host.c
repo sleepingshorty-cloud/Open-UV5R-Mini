@@ -4,6 +4,7 @@
 #include <string.h>
 #include "ui/screen_main.h"
 #include "radio/radio.h"
+#include "radio/txpower.h"
 #include "radio/tones.h"
 #include "store/calib.h"
 #include "store/settings.h"
@@ -12,11 +13,13 @@
 
 StockSettings_t gStock;
 static uint8_t s_entry_len, s_display[2];
+static bool s_sql_dirty;
 static bool scanning, holding;
 static RadioState_t state = RADIO_RX;
 static bool SCAN_Active(void) { return scanning; }
 static bool SCAN_Holding(void) { return holding; }
 RadioState_t RADIO_State(void) { return state; }
+TxPowerResult_t RADIO_PowerState(const Vfo_t *vfo) { (void)vfo; return TXPOWER_CHANNEL; }
 static uint8_t s_active, zones[2], s_key_act[1], s_key_sub[1];
 static uint16_t s_mode[2];
 static const uint8_t KA_IDS[] = {0};

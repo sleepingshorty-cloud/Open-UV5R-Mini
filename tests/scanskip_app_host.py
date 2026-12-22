@@ -29,7 +29,8 @@ assert 's_skip.map[n >> 3]' in function('scan_next')
 start = app.index('enum { KA_NONE')
 end = app.index('static const char *const L_BATT', start)
 key_defs = app[start:end]
-parts = [key_defs] + [function(n) for n in ('display_set', 'display_load', 'mode_save', 'keys_load', 'mode_load', 'skip_clear', 'skipped', 'skip_this', 'temp_skip', 'key_action', 'key_do', 'eq_tick')]
+save_defs = app[app.index('enum { SAVE_NONE'):app.index('static void save_now(void)\n{')]
+parts = [key_defs, save_defs] + [function(n) for n in ('save_soon', 'display_set', 'display_load', 'mode_save', 'keys_load', 'mode_load', 'skip_clear', 'skipped', 'skip_this', 'temp_skip', 'key_action', 'key_do', 'eq_tick')]
 (OUT / 'app_scanskip.inc').write_text('\n'.join(parts))
 exe = OUT / ('scanskip_app.exe' if os.name == 'nt' else 'scanskip_app')
 flags = ['-fsanitize=address,undefined'] if '--sanitize' in sys.argv else []

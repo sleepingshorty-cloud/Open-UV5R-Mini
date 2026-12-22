@@ -1,5 +1,9 @@
 # Road map to a working C firmware
 
+[The experimental fork](../README.md) combines the proposed audio, display, squelch,
+power and cable recovery changes. The [combined hardware tests](../testing.md#experimental-fork)
+are pending. The entries below also cover work in the original project.
+
 What is done, what has been tried on a radio, and what is left (release 1.0.26).
 
 Beyond stock: every feature of the UV-K5 / UV-K1 custom firmware (F4HWN Fusion), with our status and a suggested
@@ -14,6 +18,8 @@ person tried it on one; everything else is tested on the PC or in the emulator o
 | Area | On a radio | PC / emulator only |
 | --- | --- | --- |
 | Optional 16-character names | Underlying UI+ implementation: NRF HW V1.7, names retained after restart and single-line scroll confirmed | Focused extraction: storage, protocol, CPS, fonts and default-off previews; NRF/NRFB builds. [Details](CHANNEL-NAMES.md). |
+| [TX light and squelch](TX-LIGHT-SQUELCH.md) | | Limit or blank the backlight during TX. Give individual squelch levels a manual RSSI threshold. |
+| [FM audio profiles](AUDIO-PROFILES.md) | | Saved MIC EQ, RX EQ and RX TUNER settings applied at startup. Both PTT keys and a retune tested in the emulator. |
 | FM scan candidate timing | | Silent FM candidates can leave after 120 ms; observed carriers retain the full check. See [scan-candidate rationale](SCAN-CANDIDATES.md). |
 | Install and recovery | cable update mode at 9600, both ways (1.4, 1.6); the web flasher, stock to ours (6.8); ROM rescue through the `G M P` pads (1.8) | rescue from MENU → ABOUT `*` (1.7); flashing stock or your own file from the page (6.8) |
 | Updates in parts | layout 3, apps and system updates into the running radio (1.10) | the external flash for apps (6.14) |
@@ -58,6 +64,7 @@ A radio running an app without these cannot be flashed again without opening the
 | 1.8 | Case-open recovery route: ROM USB download mode through the `G M P` pads | **done** (one radio) | entered with an ESP32 ([tools/jl_usbkey](../tools/jl_usbkey/README.md)); full 1 MB read, and erase, write and read-back of a test sector, then the flash equal to the backup (RE-NOTES). Full restore of all 256 sectors from the backup: done, equal byte for byte |
 | 1.9 | Flasher guard: an image's app must keep a working cable update mode, and never write PRCT or VM outside the loader slot | **done** | `tools/uv5r_flasher.py`, `tools/mkufw.py` and the page: the stock update mode byte for byte, or our marker (`src/update/update_radio.c`) whose declared write windows stay inside the app area and loader slot; anything else is refused. Ours passes only after the rescue warning. `python tests/flasher_guard.py` |
 | 1.10 | Updates in parts over the cable or Bluetooth, while the radio runs: single apps, the system as a patch (Sean asked, 2026-11-28) | **apps and system updates used on a radio** | [PATCH-UPDATE](PATCH-UPDATE.md): core with the update mode (never patched), system, one module per app (`src/core/`, `src/module/`, `src/patch/`, `src/app/updater.c`); the web page's Apps and updates, `tools/radio_update.py`. Stock's bootloader does not check the app's data CRC (read from its code). Host tests: `patch_host.py` (power cuts), `updater_host.py`; `emu/boot_chain.py`. To test on a radio: [testing.md](../testing.md) |
+| 1.11 | [NRFB V0.05 recovery after 0x88](NRFB05-RECOVERY.md) | **experimental** | One GT-5R Mini booted with the terminal app entry. The Python CLI reproduced the image on a PC. Resource compatibility remains open. |
 
 ## 2. Platform (chip and board)
 
@@ -167,3 +174,7 @@ FREQ while preserving saved values. [Details and validation](SCAN-PRESENTATION.m
 Built-in 9x12 names and 6x6 detail text, with no optional font upload. Existing 12-character names stay on one line; NAME + FREQ shows both identifiers. Host checks and NRF/NRFB builds pass; the final NAME and NAME + FREQ layouts were visually checked on NRF after a cold restart. NRFB remains build-tested only. The separate display preference keeps stock bytes within 0–2; migration and CHIRP settings are host-tested, with the new persistence hardware check pending. [Details](NAME-FREQUENCY.md).
 
 Optional 16-character names build on [PR #156](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/156), reusing its built-in name font for one-pass scrolling. Host/CPS checks and NRF/NRFB builds cover enabled and disabled configurations; exact rebased hardware tests remain pending. [Details](CHANNEL-NAMES.md).
+
+## TX POWER
+
+Hold 6 for [four built-in TX power levels](TX-POWER.md) on 2 m and 70 cm. A star marks a preset on the main screen. Memory channels save their selection. TX POWER+ is optional. [FSK measurements](TX-POWER-RF.md) cover one UV-5R Mini with matching saved profiles. The 435 MHz L captures did not meet the reference criteria. Testing the built-in values without an editor on hardware is pending.

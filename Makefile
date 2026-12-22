@@ -280,6 +280,8 @@ check:
 	$(PYTHON) tests/launch_host.py
 	$(PYTHON) tools/mkappapi.py --check
 	$(PYTHON) tests/appdata_host.py
+	$(PYTHON) tests/audio_host.py
+	$(PYTHON) tests/txpower_apps.py
 	$(PYTHON) tests/featureoff_host.py
 	$(PYTHON) tests/serial_session_host.py
 	$(PYTHON) tests/io_host.py

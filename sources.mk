@@ -4,6 +4,7 @@
 # src/variant/nrf.c is the kind of radio (NRF); the Makefile links src/variant/nrfb.c in its place for NRFB.
 
 FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c src/app/input.c src/app/serial.c src/app/serialguard.c src/app/io.c src/app/light.c src/app/launch.c src/app/home.c src/app/rf.c src/app/appdata.c src/app/tot.c src/module/feature.c src/radio/radio.c src/radio/txlock.c src/store/calib.c src/store/channels.c src/store/zones.c src/radio/tones.c src/store/settings.c src/store/name.c src/app/battery.c src/app/flat.c src/radio/scan.c src/radio/scanskip.c src/radio/dualwatch.c src/radio/vox.c src/radio/dtmfseq.c src/radio/morse.c src/app/keytest.c src/app/program.c src/app/version.c src/update/update.c src/update/update_radio.c \
+       src/radio/voice.c \
        src/driver/uart.c src/bt/bt_none.c src/driver/gpio.c src/driver/system.c src/driver/bk4819.c src/driver/st7735s.c src/driver/keyboard.c \
        src/driver/flash.c src/driver/io.c src/driver/backlight.c src/driver/ledpwm.c src/driver/adc.c src/driver/wire.c src/driver/mem.c src/driver/extflash.c src/driver/spi1.c src/driver/crypt.c \
        src/driver/irq.c src/driver/crash.c \

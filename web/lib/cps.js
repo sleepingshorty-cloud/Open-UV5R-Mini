@@ -194,7 +194,7 @@ export function decodeChannel(rec) {
 }
 
 // ch over old, as src/store/channels.c CHANNEL_Encode: a byte it does not model keeps its old value, and bytes
-// 16-19 stay as they were unless the channel holds our own fields (hasExt).
+// 16-19 keep their old values except for Open fields and stale TX POWER+ selections.
 export function encodeChannel(ch, old) {
   const rec = new Uint8Array(CHANNEL_SIZE);
   if (old && old.length >= CHANNEL_SIZE && old[0] !== 0xFF) rec.set(old.slice(0, CHANNEL_SIZE));
@@ -210,6 +210,15 @@ export function encodeChannel(ch, old) {
     rec[16] = ch.mode & 0xFF;
     rec[17] = ((ch.mod & 3) | ((ch.modeIdx & 3) << 2) | ((ch.step & 15) << 4)) & 0xFF;
     rec[18] = ch.squelch & 15;
+  }
+  // Also clear stale slots when a replacement channel has no extension.
+  const prev = decodeChannel(old);
+  const tag = prev?.hasExt ? old[18] >> 4 : 0;
+  if (tag >= 9) {
+    const keep = prev.rx === ch.rx && prev.tx === ch.tx && ch.tx && prev.lowPower === ch.lowPower;
+    rec[18] = (rec[18] & 15) | (keep ? tag << 4 : 0);
+  }
+  if (ch.hasExt || tag >= 9) {
     rec[19] = (0x5A ^ sum8(rec, 16)) & 0xFF;
   }
   for (let i = 0; i < 12; i++) {

@@ -281,6 +281,33 @@ int main(int argc, char **argv)
 		CHECK(CHANNEL_Load(5, &r) && r.rx == 43500000u && !r.narrow && !r.scan && !r.low_power && !strcmp(r.name, "B"),
 		      "changed channel read back");
 		CHECK(!memcmp(keep, flash + 6 * 32, 32), "the neighbour slot kept");
+		c.has_ext = true;
+		c.rx = 43902500u;
+		c.tx = 43142500u;
+		c.squelch = 7;
+		c.low_power = true;
+		uint8_t slot = 0;
+		for (unsigned i = 1; i <= 7; i++) {
+			CHECK(CHANNEL_SaveProfile(5, &c, i) == 0 && CHANNEL_LoadProfile(5, &r, &slot) && slot == i &&
+			      r.squelch == 7 && r.low_power && r.rx == c.rx && r.tx == c.tx, "TX slot and repeater pair");
+		}
+		c.scan = !c.scan;
+		CHECK(CHANNEL_Save(5, &c) == 0 && CHANNEL_LoadProfile(5, &r, &slot) && slot == 7, "ordinary edit keeps built-in H");
+		flash[5*32 + 19] ^= 1;
+		CHECK(CHANNEL_LoadProfile(5, &r, &slot) && !slot, "bad extension ignored");
+		flash[5*32 + 19] ^= 1;
+		c.tx = 43500000u;
+		CHECK(CHANNEL_Save(5, &c) == 0 && CHANNEL_LoadProfile(5, &r, &slot) && !slot, "replaced TX clears slot");
+		CHECK(CHANNEL_SaveProfile(5, &c, 4) == 0, "store P before replacement");
+		c.has_ext = false;
+		c.tx = 43142500u;
+		CHECK(CHANNEL_Save(5, &c) == 0 && CHANNEL_LoadProfile(5, &r, &slot) && !slot && r.has_ext,
+		      "replacement without extension clears old slot");
+		c.has_ext = true;
+		CHECK(CHANNEL_SaveProfile(5, &c, 8) != 0, "reject unknown profile code");
+		CHECK(CHANNEL_SaveProfile(5, &c, 2) == 0 && CHANNEL_SaveProfile(5, &c, 0) == 0 &&
+		      CHANNEL_LoadProfile(5, &r, &slot) && !slot, "return to stock channel power");
+		CHECK(!memcmp(keep, flash + 6 * 32, 32), "profile writes preserve neighbour");
 		CHECK(CHANNEL_Delete(5) == 0 && !CHANNEL_Load(5, &r) && CHANNEL_Next(4, +1) == 6, "deleted");
 		CHECK(CHANNEL_Save(998, &c) == 0 && CHANNEL_Next(997, +1) == 998, "last slot");
 		CHECK(CHANNEL_Save(999, &c) != 0, "slot 999 refused");

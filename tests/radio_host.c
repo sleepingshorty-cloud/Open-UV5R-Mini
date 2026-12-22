@@ -2,8 +2,10 @@
  * Checks the transmit guard (amateur bands only, never airband or AM, never with RADIO_ENABLE_TX 0), the band switch
  * outputs, and the squelch opening and closing on the RSSI. */
 #include <stdio.h>
+#include "radio/txpower.h"
 #include <string.h>
 #include "radio/radio.h"
+#include "radio/squelch.h"
 #include "app/battery.h"
 #include "store/calib.h"
 #include "store/channels.h"
@@ -188,6 +190,32 @@ int main(void)
 	CHECK(!test_pins[PIN_RX_FRONT] && (reg33 & BK4819_GPIO_RX_UHF), "UHF receive front end");
 	CHECK(rxband_f == 44600000u, "and again for UHF (%u)", rxband_f);
 	CHECK(!(reg33 & (BK4819_GPIO_TX_VHF | BK4819_GPIO_TX_UHF)), "no TX path on receive");
+
+	/* Manual levels, including each half dB from -122 through -112. */
+	gVfo.squelch = 3;
+	for (unsigned raw = 76; raw <= 96; raw++) {
+		gSqlLevels.open[2] = (uint8_t)(raw - SQL_MIN_RAW + 1);
+		at(14552000u);
+		CHECK(reg78 == (raw << 8 | (raw - 6)), "VHF SQL %u: %04X", raw, reg78);
+		at(43500000u);
+		CHECK(reg78 == (raw << 8 | (raw - 6)), "UHF SQL %u: %04X", raw, reg78);
+	}
+	gSqlLevels.gap = 2;
+	RADIO_Apply();
+	rssi = 95;
+	ticks(30);
+	CHECK(RADIO_State() == RADIO_RX, "one count below opening");
+	rssi = 96;
+	ticks(8);
+	CHECK(RADIO_State() == RADIO_RX_OPEN, "manual threshold opens");
+	rssi = 93;
+	ticks(30);
+	CHECK(RADIO_State() == RADIO_RX_OPEN, "manual gap holds");
+	rssi = 92;
+	ticks(30);
+	CHECK(RADIO_State() == RADIO_RX, "below manual gap closes");
+	gSqlLevels.gap = 5;
+	gSqlLevels.open[2] = 0;
 
 	/* squelch: closed on noise, opens on a strong signal, closes again */
 	gVfo.squelch = 3;
@@ -691,6 +719,138 @@ int main(void)
 		CHECK(!tx_tones_on && !tx_mon && !RADIO_TxToneOn(), "transmit end stops a tone");
 	} else
 		CHECK(!RADIO_ENABLE_TX, "TX at 145.52 MHz");
+
+	CHECK(!TXPOWER_Band(14399999u) && TXPOWER_Band(14400000u) == 14500000u &&
+	      TXPOWER_Band(14599999u) == 14500000u && !TXPOWER_Band(14600000u), "2 m limits");
+	CHECK(!TXPOWER_Band(42999999u) && TXPOWER_Band(43000000u) == 43500000u &&
+	      TXPOWER_Band(43999999u) == 43500000u && !TXPOWER_Band(44000000u), "70 cm limits");
+	CHECK(!TXPOWER_Band(44600625u), "no amateur profiles on PMR");
+	if (RADIO_ENABLE_TX) {
+		uint32_t point = 14552000u | 0x80000000u;
+		gVfo.power = POWER_LOW;
+		at(14552000u);
+		CHECK(RADIO_TXPOWER.info(NULL) == 0x1795, "LOW ceiling");
+		CHECK(!RADIO_TXPOWER.apply(point, 150) && !RADIO_TXPOWER.apply(point, 0), "invalid bias");
+		CHECK(RADIO_TXPOWER.apply(point, 0x171F) && RADIO_StartTx() && reg36 == 0x1FD7, "profile TX");
+		CHECK(!RADIO_TXPOWER.apply(0, 0), "no live changes");
+		RADIO_EndTx();
+		gVfo.tx_freq = 14553000u;
+		CHECK(!RADIO_StartTx(), "offset blocks unmatched profile");
+		gVfo.tx_freq = 0;
+		gVfo.power = POWER_HIGH;
+		CHECK(!RADIO_StartTx(), "gain mismatch");
+		CHECK(RADIO_TXPOWER.apply(14552000u, 0x3F39) && RADIO_StartTx() && reg36 == 0x39FF, "high profile");
+		RADIO_EndTx();
+		CHECK(RADIO_TXPOWER.apply(0, 0), "reset profile");
+		uint32_t active;
+		CHECK(RADIO_TXPOWER.info(&active) == 0x3FD7 && !active, "high range");
+		/* Replay the three measured codes against the mock HIGH channel.
+		 * Check the register word, not RF output. This fixture has a bias ceiling of 215. */
+		static const uint16_t profiles[][2] = {
+			{0x0101, 0x01C1}, {0x0501, 0x01C5}, {0x3FCD, 0xCDFF}
+		};
+		CHECK(!TXPOWER_Defaults(TXPOWER_Band(14902500u)), "no defaults outside the two bands");
+		const uint16_t *vhf = TXPOWER_Defaults(TXPOWER_Band(14552000u));
+		for (unsigned i = 0; i < sizeof profiles / sizeof profiles[0]; i++) {
+			CHECK(vhf && vhf[i] == profiles[i][0], "2 m built-in drive");
+			CHECK(RADIO_TXPOWER.apply(14552000u, profiles[i][0]) && RADIO_StartTx() &&
+			      reg36 == profiles[i][1], "TX POWER+ profile register");
+			RADIO_EndTx();
+		}
+		CHECK(RADIO_TXPOWER.apply(0, 0) && RADIO_StartTx() && reg36 == 0xD7FF, "restore local HIGH");
+		RADIO_EndTx();
+		const uint16_t levels[] = {0x101,0x501,0x3FCD};
+		const uint16_t partial[] = {0x101, 0, 0x3FCD};
+		const uint16_t duplicate[] = {0x101, 0x101, 0x3FCD};
+		const uint16_t invalid[] = {0x101, 0x501, 0x3FFF};
+		CHECK(RADIO_NextPower(partial) == TXPOWER_CHANNEL, "incomplete set retains channel toggle");
+		CHECK(RADIO_NextPower(duplicate) == TXPOWER_DUPLICATE, "duplicate codes refused");
+		CHECK(RADIO_NextPower(invalid) == TXPOWER_INVALID, "all codes checked before first step");
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_CHANNEL, "refusal leaves channel unchanged");
+		CHECK(RADIO_NextPower(NULL) == TXPOWER_CHANNEL, "no profiles: channel toggle");
+		for (unsigned i = 0; i < 4; i++) {
+			CHECK(RADIO_NextPower(levels) == TXPOWER_SLOT1 + i && RADIO_PowerState(&gVfo) == TXPOWER_SLOT1 + i &&
+			      RADIO_StartTx() && reg36 == (i == 3 ? 0xD7FF : profiles[i][1]), "key 6 cycle");
+			RADIO_EndTx();
+		}
+		CHECK(RADIO_NextPower(levels) == TXPOWER_SLOT1, "wrap");
+		CHECK(RADIO_NextPower(partial) == TXPOWER_CUSTOM, "incomplete set leaves override alone");
+		CHECK(RADIO_NextPower(NULL) == TXPOWER_CUSTOM && RADIO_PowerState(&gVfo) == TXPOWER_SLOT1, "no silent fallback");
+		gVfo.power = POWER_LOW;
+		gVfo.tx_freq = 14461250u;
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_SLOT1 && RADIO_StartTx() &&
+		      reg36 == 0x01C1, "same 2 m setting on a different TX frequency");
+		RADIO_EndTx();
+		gVfo.tx_freq = 43142500u;
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH && !RADIO_StartTx(),
+		      "2 m values never carried into 70 cm");
+		const uint16_t *uhf = TXPOWER_Defaults(TXPOWER_Band(gVfo.tx_freq));
+		const uint16_t uhf_reg[] = {0x58C1, 0x78C5, 0xCDFF, 0xD2FF};
+		CHECK(TXPOWER_Band(RADIO_TxPoint() & ~TXPOWER_LOW_BIT) == 43500000u, "split uses TX band even with RX on 2 m");
+		at(43902500u);
+		CHECK(TXPOWER_Band(RADIO_TxPoint() & ~TXPOWER_LOW_BIT) == 43500000u, "439.025 minus 7.6 uses the 435 MHz row");
+		for (unsigned i = 0; i < 4; i++) {
+			CHECK(RADIO_NextPower(uhf) == TXPOWER_SLOT1 + i && RADIO_StartTx() && reg36 == uhf_reg[i],
+			      "70 cm L/M/H/P at 431.425");
+			CHECK(RADIO_NextPower(uhf) == TXPOWER_REFUSED, "no profile changes during TX");
+			RADIO_EndTx();
+			CHECK(gVfo.power == POWER_LOW && gVfo.freq == 43902500u && gVfo.tx_freq == 43142500u,
+			      "channel power and repeater pair unchanged");
+		}
+		Vfo_t saved = gVfo;
+		RADIO_LoadPower(&gVfo, 2, uhf);
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_SLOT2 && RADIO_StartTx() && reg36 == 0x78C5,
+		      "recall UHF memory M");
+		RADIO_EndTx();
+		RADIO_LoadPower(&gVfo, 2, NULL);
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH && !RADIO_StartTx(), "missing memory profile locks TX");
+		CHECK(RADIO_PowerState(&saved) == TXPOWER_MAXIMUM, "independent second side");
+		gVfo = saved;
+		CHECK(RADIO_TXPOWER.apply(0, 0) && RADIO_StartTx() && reg36 == 0x96D7, "clear restores channel LOW");
+		RADIO_EndTx();
+		gVfo.rx_only = true;
+		CHECK(RADIO_NextPower(uhf) == TXPOWER_REFUSED && !RADIO_StartTx(), "no shortcut on RX only");
+		gVfo.rx_only = false;
+		CHECK(RADIO_NextPower(uhf) == TXPOWER_SLOT1, "UHF profile on");
+		cal[3] = 50;
+		CALIB_Set(cal);
+		CHECK(!RADIO_StartTx() && RADIO_CwTxRefusalAt(43142500u), "recheck the actual UHF calibration before TX");
+		cal[3] = 0xD2;
+		CALIB_Set(cal);
+		gVfo.tx_freq = 0;
+		at(14552000u);
+		gVfo.power = POWER_HIGH;
+		CHECK(RADIO_TXPOWER.apply(0, 0), "clear shortcut");
+		CHECK(!RADIO_TXPOWER.apply(14552000u, 0x4010) && !RADIO_TXPOWER.apply(14552000u, 0x100),
+		      "control bits and zero bias refused");
+		CHECK(RADIO_TXPOWER.apply(14552000u, 0x0B11) && RADIO_StartTx() && reg36 == 0x11CB, "high gains 1,3");
+		CHECK(!RADIO_TXPOWER.apply(0, 0), "locked while transmitting");
+		RADIO_EndTx();
+		gVfo.power = POWER_LOW;
+		CHECK(RADIO_TXPOWER.info(&active) == 0x1795 && active == 0xFFFF && !RADIO_StartTx(), "mismatch");
+		CHECK(!RADIO_TXPOWER.apply(point, 0x1801) && !RADIO_TXPOWER.apply(point, 0x96), "LOW limits");
+		for (unsigned g = 0; g < 64; g++) {
+			bool allowed = (g >> 3) <= 2;
+			CHECK(RADIO_TXPOWER.apply(point, (g << 8) | 9) == allowed, "gain range");
+			if (allowed) {
+				CHECK(RADIO_StartTx() && reg36 == (0x09C0 | g), "preserve control bits");
+				RADIO_EndTx();
+			}
+		}
+		/* An AM receive session between two transmissions must leave both TX gains intact. */
+		uint8_t old_mod = gVfo.mod;
+		bool old_fix = gRadioAmFix;
+		gRadioAmFix = true;
+		gVfo.mod = MOD_AM;
+		RADIO_Apply();
+		gVfo.mod = old_mod;
+		RADIO_Apply();
+		gRadioAmFix = old_fix;
+		CHECK(RADIO_TXPOWER.info(&active) == 0x1795 && active == 0x1709 &&
+		      RADIO_StartTx() && reg36 == 0x09D7, "TX gains survive AM fix");
+		RADIO_EndTx();
+		CHECK(RADIO_TXPOWER.apply(0, 0), "clear gains");
+	}
 
 	/* transmit guard */
 	gVfo.power = POWER_LOW;

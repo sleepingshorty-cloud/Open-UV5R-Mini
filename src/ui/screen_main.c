@@ -208,19 +208,21 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 			*p++ = *q++;
 	}
 	*p = 0;
+	char power[3] = { s->power_letter ? s->power_letter : 'L', s->power_preset ? '*' : 0, 0 };
+	bool warn = power[0] != 'L' && power[0] != 'M';
 	sq[2] = (char)('0' + s->squelch % 10u);
 	/* the squelch stays at the right. A long pair of tones leaves less room: the tags move together, and the squelch
 	 * is only its digit */
 	w = 2u + 6u * length(mode) + 6u;
 	if (!s->wfm)
-		w += 24u;
+		w += s->power_preset ? 30u : 24u;
 	if (s->shift)
 		w += 12u;
 	if (tone[0])
 		w += 6u * length(tone) + 6u;
 	if (!s->wfm && w > sq_x) {
-		gap = 1;
 		sq_x = LCD_WIDTH - 9;
+		gap = w > sq_x + 10u ? 0 : 1;  /* five tags can save two pixels each */
 	}
 
 	ST7735S_FillRect(0, y, LCD_WIDTH, 9, COLOR_BG);
@@ -230,8 +232,8 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 		x = compact_tag(mode, 2, y, c, limit, gap);
 		if (!s->wfm) {
 			x = compact_tag(s->narrow ? "N" : "W", x, y, c, limit, gap);
-			x = compact_tag(s->high_power ? "H" : "L", x, y,
-			                active && s->high_power ? COLOR_WARN : c, limit, gap);
+			x = compact_tag(power, x, y,
+			                active && warn ? COLOR_WARN : c, limit, gap);
 		}
 		if (s->shift)
 			x = compact_tag(s->shift > 0 ? "+" : "-", x, y, c, limit, gap);
@@ -244,7 +246,7 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 	x = (uint8_t)(pill(x, y, mode, c) - 3 + gap);
 	if (!s->wfm) {                       /* WFM is receive only: no power letter, and no squelch */
 		x = (uint8_t)(pill(x, y, s->narrow ? "N" : "W", c) - 3 + gap);
-		x = (uint8_t)(pill(x, y, s->high_power ? "H" : "L", active && s->high_power ? COLOR_WARN : c) - 3 + gap);   /* power as a letter */
+		x = (uint8_t)(pill(x, y, power, active && warn ? COLOR_WARN : c) - 3 + gap);
 	}
 	if (s->shift)
 		x = (uint8_t)(pill(x, y, s->shift > 0 ? "+" : "-", c) - 3 + gap);
@@ -504,8 +506,8 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		}
 #endif
 	}
-	if (full || active != was || layout_changed || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->high_power != o->high_power
-	    || s->squelch != o->squelch
+	if (full || active != was || layout_changed || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->power_letter != o->power_letter
+	    || s->power_preset != o->power_preset || s->squelch != o->squelch
 	    || differ(s->mode, o->mode)
 	    || s->shift != o->shift || s->tone_kind != o->tone_kind || differ(s->tone, o->tone))
 		draw_tags(s, (uint8_t)(y + tags), active);

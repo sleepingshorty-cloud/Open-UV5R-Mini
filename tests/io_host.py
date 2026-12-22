@@ -82,6 +82,7 @@ def main():
         'table SYS_FEATURE_ZONE 10 1 2 12 size rev get set',
         'table SYS_FEATURE_THEME 11 3 8 36 size rev get set reset font_get font_set font_info sysfont_get sysfont_set',
         'table SYS_FEATURE_MENU 12 1 11 48 size rev sections row get option put scan scanning is_home keylock monitor open',
+        'table SYS_FEATURE_TXPOWER 54552 1 2 12 size rev info apply',
     ], 'api.baseline: every table is recorded, with every field in order')
     ok('sizeof(IoFeature_t) == 32' in read('src', 'module', 'abi.h'),
        'abi.h: the layout an app reads is pinned at build time')

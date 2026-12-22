@@ -8,6 +8,7 @@
  * cleared when the power goes: one app's save cannot spend another's, and leaving and opening it again does not reset
  * its own. */
 #include "app/appdata.h"
+#include "app/txprofiles.h"
 #include "app/apps.h"
 #include "driver/extflash.h"
 #include "module/shelf.h"
@@ -60,14 +61,17 @@ static uint32_t crc_of(uint32_t at, uint32_t len)
 }
 
 /* a record as it is there: the magic, a length, and the CRC of its bytes */
+static bool valid_at(uint32_t at, const DataHead_t *h)
+{
+	return h->magic == DATA_MAGIC && h->seq && h->len && h->len <= APPDATA_CAPACITY && h->crc == crc_of(at, h->len);
+}
+
 static bool valid(unsigned i, DataHead_t *h)
 {
-	uint32_t at = at_of(i);
-
 	if (!(s_data.flags & F_HAVE))
 		return false;
-	EXTFLASH_Read(at, (uint8_t *)h, sizeof *h);
-	return h->magic == DATA_MAGIC && h->seq && h->len && h->len <= APPDATA_CAPACITY && h->crc == crc_of(at, h->len);
+	EXTFLASH_Read(at_of(i), (uint8_t *)h, sizeof *h);
+	return valid_at(at_of(i), h);
 }
 
 /* 0 or 1: the newest valid record; -1: neither */
@@ -76,6 +80,41 @@ static int newest(const DataHead_t *a, bool va, const DataHead_t *b, bool vb)
 	if (va && vb)                        /* the sequence's own order, wrap included */
 		return (int32_t)(a->seq - b->seq) >= 0 ? 0 : 1;
 	return va ? 0 : vb ? 1 : -1;
+}
+
+/* System only. The v1 tag identifies an editor regardless of its display
+ * name. Skip unrelated payloads. If one header matches, validate both so
+ * that a newer record under a different key supersedes the old one. */
+int APPDATA_TxLevels(const void *owner, uint32_t point, uint16_t levels[3])
+{
+	uint32_t lo, hi;
+	uint8_t id;
+	DataHead_t a, b;
+	TxProfileRow_t row;
+
+	if (!point || !SHELF_DataOf(owner, &lo, &hi, &id))
+		return 0;
+	EXTFLASH_Read(lo, (uint8_t *)&a, sizeof a);
+	EXTFLASH_Read(hi, (uint8_t *)&b, sizeof b);
+	if (a.key != TXPROFILES_V1_TAG && b.key != TXPROFILES_V1_TAG)
+		return 0;
+	int n = newest(&a, valid_at(lo, &a), &b, valid_at(hi, &b));
+	const DataHead_t *h = n ? &b : &a;
+	if (n < 0)
+		return -1;
+	if (h->key != TXPROFILES_V1_TAG)
+		return 0;
+	if (h->len != sizeof(TxProfiles_t))
+		return -1;
+	for (unsigned i = 0; i < TXPROFILES_COUNT; i++) {
+		EXTFLASH_Read((n ? hi : lo) + DATA_HEAD + i * sizeof row, (uint8_t *)&row, sizeof row);
+		if (TXPROFILES_Point(&row) == point) {
+			for (unsigned j = 0; j < 3; j++)
+				levels[j] = TXPROFILES_Get(&row, j);
+			return 1;
+		}
+	}
+	return 0;
 }
 
 void APPDATA_Init(void)
@@ -209,4 +248,22 @@ uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len)
 	*ent = ((uint32_t)s_data.id << 24) | until24(gAppsUptimeMs);
 	s_data.seq = seq;
 	return len;
+}
+
+bool APPDATA_Record(const void *owner, uint32_t key, void *out, uint32_t len)
+{
+	uint32_t lo, hi;
+	uint8_t id;
+	DataHead_t a, b;
+
+	if (!out || !len || !SHELF_DataOf(owner, &lo, &hi, &id))
+		return false;
+	EXTFLASH_Read(lo, (uint8_t *)&a, sizeof a);
+	EXTFLASH_Read(hi, (uint8_t *)&b, sizeof b);
+	int n = newest(&a, valid_at(lo, &a), &b, valid_at(hi, &b));
+	const DataHead_t *h = n ? &b : &a;
+	if (n < 0 || h->key != key || h->len != len)
+		return false;
+	EXTFLASH_Read((n ? hi : lo) + DATA_HEAD, out, len);
+	return true;
 }

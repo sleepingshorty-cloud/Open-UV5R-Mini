@@ -1,6 +1,9 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
 #include "radio/ax25.h"
+#include "radio/voice.h"
+#include "radio/squelch.h"
 #include "radio/radio.h"
+#include "radio/txpower.h"
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
 #endif
@@ -17,6 +20,7 @@
 #include "variant.h"
 
 Vfo_t gVfo;
+SqlLevels_t gSqlLevels = { .gap = 5 };  /* 3 dB */
 
 const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000 };
 const uint8_t  RADIO_StepCount = sizeof RADIO_Steps / sizeof RADIO_Steps[0];
@@ -253,6 +257,7 @@ void RADIO_Apply(void)
 		gVfo.freq = gVfo.freq - FREQ_GAP_LO < FREQ_GAP_HI - gVfo.freq ? FREQ_GAP_LO : FREQ_GAP_HI;
 	if (s_cw_tx.active || s_state == RADIO_TX || s_parked)
 		return;                    /* CW owns its own transitions; parked: gVfo is kept until RADIO_Park(false) */
+	VOICE_Off();
 	if (s_rx_asleep)
 		s_settle = 4;
 	s_rx_asleep = false;               /* BK4819_RxOn below wakes the chip (REG_37) */
@@ -276,6 +281,8 @@ void RADIO_Apply(void)
 	BK4819_RxOn();
 	BK4819_DtmfRxOn();
 	squelch_levels();
+	if (s_demod == D_FM && !gVfo.wfm)
+		VOICE_Receive();
 	s_state = RADIO_RX;
 	audio(gVfo.squelch == 0 || s_monitor);
 	if (gVfo.squelch == 0 || s_monitor)
@@ -377,6 +384,7 @@ void RADIO_ProbeBegin(void)
 {
 	if (s_state == RADIO_TX)
 		return;
+	VOICE_Off();
 	if (s_beep_ms)
 		beep_end();
 	s_monitor = false;
@@ -455,16 +463,26 @@ uint16_t RADIO_ProbeLevel(void)
 bool RADIO_Probing(void) { return s_probe; }
 bool RADIO_ProbeListening(void) { return s_listen; }
 
-/* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
-static void sq_levels(uint8_t *o, uint8_t *c)
+/* The hardware and the scan, tail and CW comparisons use the same pair.
+ * The latter need a reference even at level 0, where audio is always open. */
+static void sq_base(uint8_t sq, uint8_t *o, uint8_t *c)
 {
-	uint8_t sq = gVfo.squelch ? gVfo.squelch : 1u;
-	if (CALIB_Present())
+	uint8_t manual = SQL_Manual(sq);
+	if (manual) {
+		*o = manual;
+		*c = (uint8_t)(manual - gSqlLevels.gap - 1u);
+	} else if (CALIB_Present())
 		CALIB_Squelch(gVfo.freq, sq, o, c);
 	else {
 		*o = (uint8_t)((-127 + 5 * sq + 160) * 2);
 		*c = (uint8_t)(*o - 6u);
 	}
+}
+
+static void sq_levels(uint8_t *o, uint8_t *c)
+{
+	sq_base(gVfo.squelch ? gVfo.squelch : 1u, o, c);
+	VOICE_Squelch(o, c);
 }
 
 /* CW as the receiver hears it (radio/morse.h), every tick: tone = the BK4819's audio level (REG_64) over level;
@@ -675,6 +693,7 @@ void RADIO_Init(void)
 	gVfo.tx_tone = 0;
 	gVfo.power = POWER_LOW;
 	gVfo.tx_freq = 0;
+	RADIO_LoadPower(&gVfo, 0, 0);
 	gVfo.rx_only = false;
 	IO_Init();
 	GPIO_ConfigOutput(PIN_RX_FRONT, true);
@@ -691,12 +710,7 @@ static void squelch_levels(void)
 {
 	uint8_t o, c;
 
-	if (CALIB_Present())
-		CALIB_Squelch(gVfo.freq, gVfo.squelch, &o, &c);
-	else {
-		o = (uint8_t)((-127 + 5 * gVfo.squelch + 160) * 2);
-		c = (uint8_t)(o - 6u);
-	}
+	sq_base(gVfo.squelch, &o, &c);
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
 }
@@ -738,7 +752,6 @@ static void beep_end(void)
  * The level is compared with what has been heard, never with REG_78's open level: on a radio (2026-12-05) the RSSI
  * read a step or more under that level with a strong signal, and a 100 ms compare against it muted the whole signal.
  * The average is held while the audio is cut, so a station that comes back is heard at once. */
-#define TAIL_LOSS_TICKS 10u
 #define TAIL_WEAKER_TICKS 60u
 static void tail_cut(bool sq)
 {
@@ -756,7 +769,7 @@ static void tail_cut(bool sq)
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			s_gone = 0;
 		}
-		cut = s_gone >= TAIL_LOSS_TICKS;
+		cut = s_gone >= VOICE_FadeTicks();
 	} else {
 		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */
 			s_gone = 0;
@@ -866,7 +879,79 @@ static uint32_t tx_freq(void)
 	return gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq;
 }
 
-static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw)
+/* The editor can try an exact setting. A selected channel slot and its
+ * resolved value travel with the VFO (including A/B and dual watch). */
+static uint32_t s_point;
+static uint16_t s_custom;
+
+static uint16_t tx_setting(unsigned bias, unsigned gain)
+{
+	return (uint16_t)(bias | ((gain & 63u) << 8));
+}
+
+static uint32_t power_point(uint32_t f)
+{
+	return TXPOWER_Point(f, gVfo.power == POWER_LOW);
+}
+
+uint32_t RADIO_TxPoint(void)
+{
+	return power_point(tx_freq());
+}
+
+static uint8_t power_band(uint32_t f)
+{
+	uint32_t band = TXPOWER_Band(f);
+	return band == 14500000u ? 2 : band == 43500000u ? 70 : 0;
+}
+
+static uint16_t power_limit(uint32_t f, uint8_t power)
+{
+	uint8_t bias = CALIB_Present() ? CALIB_PaBias(f, power) : 0;
+	return !bias || bias == 255 ? 0 : tx_setting(bias, CALIB_PaGain(power));
+}
+
+static uint8_t tx_power(void)
+{
+	return !s_custom && gVfo.tx_slot ? POWER_HIGH : gVfo.power;
+}
+
+/* Return a packed setting, zero for the calibrated output or LOCKED.
+ * No flash reads. A missing slot must never fall back to full power. */
+static uint16_t drive_at(const Vfo_t *v, uint32_t f)
+{
+	if (s_custom)
+		return s_point == TXPOWER_Point(f, v->power == POWER_LOW) ? s_custom : TXPOWER_LOCKED;
+	if (!v->tx_slot)
+		return 0;
+	if (!v->tx_band || v->tx_band != power_band(f) || v->tx_slot > 4)
+		return TXPOWER_LOCKED;
+	if (v->tx_slot == 4)
+		return 0;
+	return v->tx_drive ? v->tx_drive : TXPOWER_LOCKED;
+}
+
+static uint8_t tx_gain(void)
+{
+	uint8_t factory = CALIB_PaGain(tx_power());
+	uint16_t value = drive_at(&gVfo, tx_freq());
+	return value ? (uint8_t)((factory & 0xC0u) | (value >> 8 & 63u)) : factory;
+}
+
+static uint8_t tx_bias(void)
+{
+	uint16_t value = drive_at(&gVfo, tx_freq());
+	return value ? (uint8_t)value : CALIB_PaBias(tx_freq(), tx_power());
+}
+
+static uint32_t power_info(uint32_t *active)
+{
+	if (active)
+		*active = drive_at(&gVfo, tx_freq());
+	return power_limit(tx_freq(), gVfo.power);
+}
+
+static const char *tx_refusal(uint32_t f, uint8_t power, bool narrow, bool cw, bool check_profile)
 {
 	Band_t b = band_of(f);
 	const char *why;
@@ -884,45 +969,142 @@ static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw)
 		return "NO TX IN AM/USB";
 	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
 		return "NO TX PATH HERE";
-	if ((why = TXLOCK_Check(f, low, narrow)) != 0)
+	if ((why = TXLOCK_Check(f, power == POWER_LOW, narrow)) != 0)
 		return why;
 	if (b == BAND_AIR || b == BAND_220)
 		return "NO TX PATH HERE";
 	if (!CALIB_Present())
 		return "NO TX: NO CALIB";
-	if ((bias = CALIB_PaBias(f, gVfo.power)) == 0)   /* no calibration for this frequency: no TX */
+	if ((bias = CALIB_PaBias(f, power)) == 0)   /* no calibration for this frequency: no TX */
 		return "NO TX: CALIB 0";
 	/* An erased endpoint is not a measured CW power setting (the p3 build's check). Voice admits 0xFF as before: this is
 	 * not a calibration-integrity check. */
+	if (check_profile && (s_custom || gVfo.tx_slot)) {
+		uint16_t drive = drive_at(&gVfo, f);
+		if (bias == 255 || (drive && !TXPOWER_Valid(drive, tx_setting(bias, CALIB_PaGain(power)))))
+			return "TX POWER PROFILE";
+	}
 	if (cw && bias == 0xFFu)
 		return "NO CW: CALIB FF";
 	return 0;
 }
 
+static bool power_apply(uint32_t point, unsigned setting)
+{
+	if (s_state == RADIO_TX || s_cw_tx.active)
+		return false;
+	if (point || setting) {
+		if (point != RADIO_TxPoint() || !TXPOWER_Valid(setting, power_info(0)) ||
+		    tx_refusal(tx_freq(), gVfo.power, gVfo.narrow, false, false))
+			return false;
+	}
+	s_point = point;
+	s_custom = (uint16_t)setting;
+	if (!setting)
+		RADIO_LoadPower(&gVfo, 0, 0);
+	return true;
+}
+
+const TxPowerFeature_t RADIO_TXPOWER = {
+	.size = sizeof(TxPowerFeature_t),
+	.rev = TXPOWER_FEATURE_REV,
+	.info = power_info,
+	.apply = power_apply,
+};
+
+TxPowerResult_t RADIO_PowerState(const Vfo_t *v)
+{
+	uint32_t f = v->tx_freq ? v->tx_freq : v->freq;
+	uint16_t drive = drive_at(v, f);
+	if (drive == TXPOWER_LOCKED)
+		return TXPOWER_MISMATCH;
+	if (s_custom)
+		return TXPOWER_CUSTOM;
+	return (TxPowerResult_t)v->tx_slot;
+}
+
+static TxPowerResult_t check_levels(const uint16_t levels[3], unsigned limit)
+{
+	if (!levels || !levels[0] || !levels[1] || !levels[2])
+		return TXPOWER_CHANNEL;
+	for (unsigned i = 0; i < 3; i++) {
+		if (!TXPOWER_Valid(levels[i], limit))
+			return TXPOWER_INVALID;
+		for (unsigned j = 0; j < i; j++)
+			if (levels[i] == levels[j])
+				return TXPOWER_DUPLICATE;
+	}
+	return TXPOWER_SLOT1;
+}
+
+/* Restore a saved channel before it is tuned. Only the slot is persistent.
+ * P always uses this radio's HIGH calibration at the actual TX frequency. */
+void RADIO_LoadPower(Vfo_t *v, unsigned slot, const uint16_t levels[3])
+{
+	uint32_t f = v->tx_freq ? v->tx_freq : v->freq;
+	v->tx_slot = (uint8_t)slot;
+	v->tx_band = slot ? power_band(f) : 0;
+	v->tx_drive = 0;
+	if (slot && slot <= 3 && check_levels(levels, power_limit(f, POWER_HIGH)) == TXPOWER_SLOT1)
+		v->tx_drive = levels[slot - 1];
+}
+
+TxPowerResult_t RADIO_SelectPower(unsigned slot, const uint16_t levels[3])
+{
+	TxPowerResult_t check = check_levels(levels, power_limit(tx_freq(), POWER_HIGH));
+	if (check != TXPOWER_SLOT1)
+		return check == TXPOWER_CHANNEL ? TXPOWER_INVALID : check;
+	if (!slot || slot > 4 || !power_band(tx_freq()) || s_state == RADIO_TX || s_cw_tx.active ||
+	    tx_refusal(tx_freq(), POWER_HIGH, gVfo.narrow, false, false))
+		return TXPOWER_REFUSED;
+	s_custom = 0;
+	RADIO_LoadPower(&gVfo, slot, levels);
+	return (TxPowerResult_t)slot;
+}
+
+TxPowerResult_t RADIO_NextPower(const uint16_t levels[3])
+{
+	uint16_t active = drive_at(&gVfo, tx_freq());
+	if (!levels || !levels[0] || !levels[1] || !levels[2]) {
+		if (active == TXPOWER_LOCKED)
+			return TXPOWER_MISMATCH;
+		return active || gVfo.tx_slot ? TXPOWER_CUSTOM : TXPOWER_CHANNEL;
+	}
+	if (s_custom && active != TXPOWER_LOCKED) {
+		for (unsigned i = 0; i < 3; i++)
+			if (levels[i] == active)
+				return RADIO_SelectPower(i + 2, levels);
+		return TXPOWER_CUSTOM;
+	}
+	unsigned next = active == TXPOWER_LOCKED ? 1 : gVfo.tx_slot % 4 + 1;
+	return RADIO_SelectPower(next, levels);
+}
+
 const char *RADIO_TxRefusal(void)
 {
-	return tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false);
+	return tx_refusal(tx_freq(), tx_power(), gVfo.narrow, false, true);
 }
 
 const char *RADIO_TxRefusalAt(uint32_t freq)
 {
-	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, false);
+	return tx_refusal(freq, tx_power(), gVfo.narrow, false, true);
 }
 
 const char *RADIO_CwTxRefusalAt(uint32_t freq)
 {
-	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, true);
+	return tx_refusal(freq, tx_power(), gVfo.narrow, true, true);
 }
 
 bool RADIO_TxAllowed(void) { return RADIO_TxRefusal() == 0; }
 
-bool RADIO_StartTx(void)
+static bool start_tx(bool speech)
 {
 	if (s_state == RADIO_TX || s_cw_tx.active || !RADIO_TxAllowed())
 		return false;
 	if (s_beep_ms)
 		beep_end();
 	audio(false);
+	VOICE_Off();
 	demod(D_FM);
 	BK4819_DtmfRxOff();
 	if (s_rx_asleep)                     /* the receive switches as they always were when transmitting */
@@ -941,12 +1123,18 @@ bool RADIO_StartTx(void)
 
 		BK4819_SetMicGain((uint8_t)(g < 0 ? 0 : g > (int)gVariant.mic_mask ? (int)gVariant.mic_mask : g));
 	}
+	if (speech)
+		VOICE_Transmit();
 	BK4819_TxMute(false);
 	BK4819_TxOn();
-	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));
+	BK4819_SetPa(tx_bias(), tx_gain());
 	IO_LedTx(true);
 	return true;
 }
+
+/* Only normal PTT and VOX use the mic profile. App/data transmit keeps the radio settings. */
+bool RADIO_StartTx(void) { return start_tx(false); }
+bool RADIO_StartVoice(void) { return start_tx(true); }
 
 /* ------------------------------------------------------------------------------------------- CW keying
  * Ported from the owner's 1.0.15-p3 CW paddle build (build 20ed434, source.patch): a 4 ms bias ramp, 1 ms dead time and
@@ -1147,11 +1335,12 @@ bool RADIO_CwPrepare(void)
 			return false;              /* the radio is keyed by something else, or the checks say no */
 		if (s_beep_ms)
 			beep_end();
+		VOICE_Off();
 		s_cw_tx.r40 = BK4819_ReadRegister(BK4819_REG_40);
 		s_cw_tx.r50 = BK4819_ReadRegister(BK4819_REG_50);
 		s_cw_tx.r58 = BK4819_ReadRegister(BK4819_REG_58);
-		s_cw_tx.bias = CALIB_PaBias(tx_freq(), gVfo.power);
-		s_cw_tx.gain = CALIB_PaGain(gVfo.power);
+		s_cw_tx.bias = tx_bias();
+		s_cw_tx.gain = tx_gain();
 		s_cw_tx.active = true;
 		s_rx_asleep = s_probe = s_listen = false;
 		s_probe_band = (Band_t)0xFF;

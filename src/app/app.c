@@ -13,6 +13,8 @@
 #include "app/flat.h"
 #include "app/apps.h"
 #include "app/appdata.h"
+#include "radio/voice.h"
+#include "radio/squelch.h"
 #include "app/input.h"
 #include "app/io.h"
 #include "app/light.h"
@@ -47,6 +49,7 @@
 #include "app/program.h"
 #include "app/version.h"
 #include "radio/radio.h"
+#include "radio/txpower.h"
 #include "radio/dualwatch.h"
 #include "radio/dtmfseq.h"
 #include "radio/morse.h"
@@ -131,6 +134,7 @@ static uint32_t s_light_ms, s_tx_ms;     /* backlight on for, transmitting for *
 static uint32_t s_idle_ms;                /* main screen with no key, for auto lock */
 static uint32_t s_menu_ms;                /* menu with no key, for the menu time-out */
 static bool     s_light_on = true;
+static uint8_t  s_tx_light;              /* TX brightness ceiling, zero follows BRIGHTNESS */
 static bool     s_mr;                    /* channel mode */
 static int      s_ch = -1;               /* channel slot shown, 0-based */
 static char     s_ch_name[CHANNEL_NAME_MAX + 1u];
@@ -272,6 +276,8 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
  * are there (1.0.18): the settings' own bytes have 6 bits for each, which ended app ids at 39. */
 #define MODE_REC (STORE_LO + 8u * 32u)
 static uint8_t  s_display[2];            /* logical modes; stock display bytes remain 0..2 */
+#define SQL_REC  (STORE_LO + 11u * 32u)  /* after HOME, in Open's settings area */
+static bool s_sql_dirty;
 static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; MODE_REC 27-28 */
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
@@ -299,8 +305,8 @@ static bool display_load(void)
 
 	if (gAppsFlashOk)
 		EXTFLASH_Read(MODE_REC + 29u, r, sizeof r);
-	if (r[2] == 'D' && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
-		flags = r[0];
+	if (r[2] == 'D' && (r[0] >> 2) <= BACKLIGHT_LEVELS && (unsigned)(r[0] ^ r[1]) == 255u)
+		flags = r[0] & 3u;
 	for (unsigned side = 0; side < 2; side++) {
 		uint8_t raw = gStock.raw[side ? SET_DISP_B : SET_DISP_A];
 		uint8_t mode = raw == 0u && (flags & (1u << side)) ? 3u : raw;
@@ -387,6 +393,48 @@ static const char *mode_name(uint16_t m) /* 0: none; the name stays until the ne
 static void key_codes(uint8_t c[]);
 static void keys_load(const uint8_t c[]);
 
+/* SQ1, nine opening levels and a gap. An invalid or partial record keeps
+ * the defaults. The ten values are followed by their complements. */
+static void sql_load(void)
+{
+	uint8_t r[CHANNEL_SIZE];
+	EXTFLASH_Read(SQL_REC, r, sizeof r);
+	if (r[0] != 'S' || r[1] != 'Q' || r[2] != 1)
+		return;
+	for (unsigned i = 0; i <= SQL_LEVELS; i++) {
+		unsigned v = r[3 + i];
+		if (v >= (i == SQL_LEVELS ? SQL_GAPS : SQL_VALUES) || v + r[4 + SQL_LEVELS + i] != 255u)
+			return;
+	}
+	for (unsigned i = 0; i < SQL_LEVELS; i++)
+		gSqlLevels.open[i] = r[3 + i];
+	gSqlLevels.gap = r[3 + SQL_LEVELS];
+}
+
+#if SETTINGS_ENABLE_SAVE
+static int sql_save(void)
+{
+	if (!s_sql_dirty)
+		return 0;
+	if (!gAppsFlashOk)
+		return -1;
+	uint8_t r[CHANNEL_SIZE] = { 'S', 'Q', 1 }, was[CHANNEL_SIZE];
+	EXTFLASH_Read(SQL_REC, was, sizeof was);
+	for (unsigned i = 0; i <= SQL_LEVELS; i++) {
+		r[3 + i] = i == SQL_LEVELS ? gSqlLevels.gap : gSqlLevels.open[i];
+		r[4 + SQL_LEVELS + i] = (uint8_t)~r[3 + i];
+	}
+	for (unsigned i = 0; i < sizeof r; i++)
+		if (r[i] != was[i]) {
+			if (STORE_Put(SQL_REC, r))
+				return -1;
+			break;
+		}
+	s_sql_dirty = false;
+	return 0;
+}
+#endif
+
 static void mode_load(void)
 {
 	uint8_t r[4];
@@ -410,6 +458,12 @@ static void mode_load(void)
 		s_one = v[1] == 'V' && v[0] == 1u;
 		EXTFLASH_Read(MODE_REC + 27u, v, sizeof v);
 		s_skip_time = v[1] == 'T' && v[0] <= 3u ? v[0] : 0u;
+		/* Older TX LIGHT builds used value/'L'. Preserve it until the next save. */
+		uint8_t d[3];
+		EXTFLASH_Read(MODE_REC + 29u, d, sizeof d);
+		s_tx_light = d[1] == 'L' && d[0] <= BACKLIGHT_LEVELS ? d[0] : 0u;
+		if (d[2] == 'D' && (d[0] >> 2) <= BACKLIGHT_LEVELS && (unsigned)(d[0] ^ d[1]) == 255u)
+			s_tx_light = d[0] >> 2;
 	}
 	{
 		uint8_t z[3];
@@ -716,7 +770,17 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
-	u->high_power = vf->power == POWER_HIGH;
+	TxPowerResult_t power = RADIO_PowerState(vf);
+	u->power_preset = power >= TXPOWER_SLOT1 && power <= TXPOWER_MAXIMUM;
+	switch (power) {
+	case TXPOWER_SLOT1:    u->power_letter = 'L'; break;
+	case TXPOWER_SLOT2:    u->power_letter = 'M'; break;
+	case TXPOWER_SLOT3:    u->power_letter = 'H'; break;
+	case TXPOWER_MAXIMUM: u->power_letter = 'P'; break;
+	case TXPOWER_MISMATCH: u->power_letter = '!'; break;
+	case TXPOWER_CUSTOM:   u->power_letter = 'C'; break;
+	default:               u->power_letter = vf->power == POWER_HIGH ? 'H' : 'L'; break;
+	}
 	u->rx_only = vf->rx_only;
 	u->squelch = vf->squelch;
 	u->shift = (int8_t)(!vf->tx_freq || vf->tx_freq == vf->freq ? 0 : vf->tx_freq > vf->freq ? 1 : -1);
@@ -1050,7 +1114,7 @@ static const char *const MENU_NAMES[M_SET0] = {
  * (stock's bytes: values as CHIRP's UV-5R Mini driver has them, settings_obj in chirp/drivers/baofeng_uv17Pro.py).
  * A new one needs a row here (at the end), its M_ name, its place in a section below, and for a byte of our own a
  * place in gStock.ext (save_now, start_from_stock). The menu and the web page's Tools tab (app/remset.h) then have it. */
-enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF, SET_SIGNED /* the value less .add, shown with its sign */ };
+enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF, SET_SIGNED, SET_SQL, SET_GAP };
 typedef struct {
 	const char *name;
 	uint8_t    *var;
@@ -1071,6 +1135,7 @@ static const char *const L_SKIP_TIME[] = { "SESSION", "5 MIN", "10 MIN", "15 MIN
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S", "30S", "1M", "2M", "5M" };
 static const uint16_t BACKLIGHT_S[] = { 0, 5, 10, 15, 20, 30, 60, 120, 300 };   /* seconds, as L_BACKLIGHT */
 static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
+static const char *const L_TX_LIGHT[] = { "NORMAL", "50%", "25%", "10%", "OFF" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
 static const char *const L_DISP[] = { "NAME", "CH #", "FREQ", "NAME + FREQ" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
@@ -1117,6 +1182,7 @@ static uint8_t s_bt_on;                  /* the remote control's link, for paire
 	{ .name = label, .var = &s_key_act[key], .list = L_KEYACT, .count = KA_MAX, .style = SET_KEYS }
 #define NUMBER(label, value, n, factor, base, suffix, format) \
 	{ .name = label, .var = value, .unit = suffix, .mul = factor, .add = base, .count = n, .style = format }
+#define SQL_ROW(n) NUMBER("SQL " #n, &gSqlLevels.open[(n) - 1], SQL_VALUES, 1, 0, " DBM", SET_SQL)
 static const SetItem_t SET_ITEMS[] = {
 	CHOICES("BACKLIGHT",  RAW(SET_BACKLIGHT), 9, L_BACKLIGHT),
 	CHOICES("BEEP",       RAW(SET_BEEP),      2, L_ONOFF),
@@ -1154,7 +1220,12 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("AWAKE LED",  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
 	CHOICES("SKIP TIME",  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
 	CHOICES("BRIGHTNESS", &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
+	CHOICES("TX LIGHT",   &s_tx_light,        BACKLIGHT_LEVELS + 1, L_TX_LIGHT),
+	SQL_ROW(1), SQL_ROW(2), SQL_ROW(3), SQL_ROW(4), SQL_ROW(5),
+	SQL_ROW(6), SQL_ROW(7), SQL_ROW(8), SQL_ROW(9),
+	NUMBER("SQL GAP", &gSqlLevels.gap, SQL_GAPS, 1, 0, " DB", SET_GAP),
 };
+#undef SQL_ROW
 #undef NUMBER
 #undef BUTTON
 #undef CHOICES
@@ -1177,7 +1248,8 @@ static const SetItem_t SET_ITEMS[] = {
 #define M_TASKS    (M_SLEEPNOW + 1)     /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
 #endif
 #define M_BTNMAP   (M_TASKS + 1)         /* the BUTTON MAP page */
-#define M_ABOUT    (M_BTNMAP + 1)
+#define M_LEVELS   (M_BTNMAP + 1)
+#define M_ABOUT    (M_LEVELS + 1)
 #define M_NORMAL   (M_ABOUT + 1)         /* the normal menu: items 1..M_NORMAL */
 /* Hidden items, after the normal ones: shown only when the radio was switched on with = held (the update mode's key
  * without PTT-A), which opens the menu at the first of them. They go again when the menu is left. */
@@ -1193,11 +1265,15 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
  * section to the next, so a number typed on any page goes straight to its item. CHANNEL holds what a channel keeps
  * (SAVE CH writes it), and squelch. The hidden items (REGION, TX LOCK, PC INSTALL) are the last of SYSTEM. */
 #define SI(n) (M_SET0 + (n))             /* SET_ITEMS row n */
+#define M_TX_LIGHT SI(36)
+#define M_SQL_FIRST SI(37)
+#define M_SQL_GAP SI(46)
 #define BT_ROW (MON_ENABLE && BT_LE_ENABLE)  /* BLUETOOTH ON/OFF, before the Bluetooth apps */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
-                                  M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
+                                  M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL, M_LEVELS };
+static const uint8_t SEC_SQL[] = { M_SQL_FIRST, SI(38), SI(39), SI(40), SI(41), SI(42), SI(43), SI(44), SI(45), M_SQL_GAP };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE, M_ZONE, SI(34) };
-static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
+static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32), M_TX_LIGHT };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(35), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS, M_HOME,
 #if KEYTEST_ENABLE
@@ -1231,10 +1307,13 @@ static const Section_t SECTIONS[] = {
 	{ "BLUETOOTH", 0, 0, 1 },
 	{ "SYSTEM",   SEC_SYS,  sizeof SEC_SYS, 0 },     /* the hidden items are at its end */
 	{ "BUTTON MAP", SEC_KEYS, sizeof SEC_KEYS, 0 },  /* a page of SYSTEM's, not on the first one */
+	{ "SQL LEVELS", SEC_SQL, sizeof SEC_SQL, 0 },   /* a page of CHANNEL */
 };
 #define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
-#define SEC_MAP    (SEC_COUNT - 1)       /* BUTTON MAP */
-#define SEC_SYSTEM (SEC_COUNT - 2)
+#define SEC_CHANNEL 0
+#define SEC_LEVELS (SEC_COUNT - 1)
+#define SEC_MAP    (SEC_COUNT - 2)       /* BUTTON MAP */
+#define SEC_SYSTEM (SEC_COUNT - 3)
 #define SEC_TOP    SEC_MAP               /* how many are on the first page, before ABOUT */
 static int8_t  s_menu_sec = -1;          /* the section open; -1 = the first page */
 static uint8_t s_menu_page_sel;          /* the first page's selected row (SEC_TOP = ABOUT) */
@@ -1305,6 +1384,7 @@ static const char *menu_name(int i)
 	case M_ABOUT:   return "ABOUT";
 	case M_TASKS:   return "TASK MANAGER";
 	case M_BTNMAP:  return "BUTTON MAP";
+	case M_LEVELS:  return "SQL LEVELS";
 	case M_REGION:  return "REGION";
 	case M_TXLOCK:  return "TX LOCK";
 	case M_PCINST:  return "PC INSTALL";
@@ -1337,6 +1417,7 @@ static bool mode_save(void)
 	r[27] = s_skip_time;
 	r[28] = 'T';
 	r[29] = (uint8_t)((s_display[0] == 3u ? 1u : 0u) | (s_display[1] == 3u ? 2u : 0u));
+	r[29] |= (uint8_t)(s_tx_light << 2);  /* bits 0..1 are NAME + FREQ */
 	r[30] = (uint8_t)~r[29];
 	r[31] = 'D';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
@@ -1439,6 +1520,21 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 		return it->list[v];
 	if (it->style == SET_NUMBER_OFF && !v)
 		return "OFF";
+	if (it->style == SET_SQL || it->style == SET_GAP) {
+		unsigned half = v + 1u;
+		p = b;
+		if (it->style == SET_SQL) {
+			if (!v)
+				return "AUTO";
+			*p++ = '-';
+			half = 320u - (SQL_MIN_RAW + v - 1u);
+		}
+		p = put_num(p, half / 2u);
+		*p++ = '.';
+		*p++ = (half & 1u) ? '5' : '0';
+		copy_text(p, it->unit, 5);
+		return b;
+	}
 	if (it->style == SET_SIGNED) {
 		int n = (int)v - (int)it->add;
 
@@ -1493,6 +1589,8 @@ static void set_to(const SetItem_t *it, int i)
 		s_key_sub[it->var - s_key_act] = sub;
 		return;
 	}
+	if (*it->var != i && (it->style == SET_SQL || it->style == SET_GAP))
+		s_sql_dirty = true;
 	if (it->var == &s_display[0] || it->var == &s_display[1])
 		display_set((unsigned)(it->var - s_display), display_order((uint8_t)i));
 	else
@@ -1509,6 +1607,8 @@ static void bt_switch(void);
 
 static void set_changed(const SetItem_t *it)
 {
+	if (it->style == SET_SQL || it->style == SET_GAP)
+		RADIO_Apply();
 	if (it->var == &gStock.raw[0x3A])
 		VOX_Reset();
 	if (it->var == &s_bt_on)
@@ -1581,8 +1681,62 @@ static const char *const L_BW[] = { "WIDE", "NARROW", "BROADCAST" };
 static const char *const L_SHIFT[] = { "OFF", "+", "-" };
 /* OFF: no transmitting on this channel or VFO (Sean: a per-channel TX inhibit); kept as stock's receive-only channel, TX
  * frequency FF FF FF FF, which CHIRP shows as duplex "off". The same as SHIFT's RX ONLY. */
-static const char *const L_POWER[] = { "HIGH", "LOW", "OFF" };
-static int power_index(void) { return gVfo.rx_only ? 2 : gVfo.power == POWER_LOW; }
+static const char *const L_POWER[] = { "HIGH", "LOW", "OFF", "L", "M", "H", "P" };
+static int power_index(void)
+{
+	if (gVfo.rx_only)
+		return 2;
+	return s_mr && gVfo.tx_slot && gVfo.tx_slot <= 4 ? gVfo.tx_slot + 2 : gVfo.power == POWER_LOW;
+}
+
+static uint32_t power_band(void)
+{
+	return TXPOWER_Band(gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq);
+}
+
+/* A zero slot in a valid editor row is unused. Fill those slots from
+ * the firmware and return the bit mask of overrides, or an error. */
+enum { LEVELS_INVALID = -2, LEVELS_MULTIPLE = -1 };
+
+static int power_levels(uint16_t levels[3])
+{
+	uint32_t band = power_band();
+	const uint16_t *defaults = TXPOWER_Defaults(band);
+	const ShelfApp_t *app;
+	bool found = false;
+	int edited = 0;
+
+	if (!defaults)
+		return 0;
+	for (int i = 0; (app = SHELF_App(i)) != 0; i++) {
+		int row = APPDATA_TxLevels(MODULES_Find(app->id), band, levels);
+		if (row < 0)
+			return LEVELS_INVALID;
+		if (!row)
+			continue;
+		if (found)
+			return LEVELS_MULTIPLE;
+		found = true;
+	}
+	for (unsigned i = 0; i < 3; i++) {
+		if (found && levels[i])
+			edited |= 1 << i;
+		else
+			levels[i] = defaults[i];
+	}
+	return edited;
+}
+
+static bool editor_slot(int edited, unsigned slot)
+{
+	return edited > 0 && slot >= 1 && slot <= 3 && (edited & (1 << (slot - 1)));
+}
+
+static int power_count(void)
+{
+	return s_mr && (gVfo.tx_slot || (!gVfo.rx_only && power_band())) ? 7 : 3;
+}
+
 static uint8_t tsave_index(void) { return gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0; }
 static uint8_t scanmode_index(void) { return gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1; }
 static uint8_t bw_index(void) { return bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0; }
@@ -1667,7 +1821,7 @@ static const char *menu_value(int i, char *b)
 #else
 	case M_CHSAVE: case M_CHDEL: case M_SCANADD: return "NO SAVE";
 #endif
-	case M_SLEEPNOW: case M_BTNMAP: return "PRESS MENU";
+	case M_SLEEPNOW: case M_BTNMAP: case M_LEVELS: return "PRESS MENU";
 	case M_NAME:
 		return s_menu_edit ? s_name_buf : gRadioName;
 	case M_HOME:
@@ -1718,6 +1872,12 @@ static const char *menu_value(int i, char *b)
 
 static void channel_show(int n);
 
+static uint8_t power_record(int edited)
+{
+	unsigned slot = gVfo.tx_slot;
+	return (uint8_t)(slot && slot < 4 && !editor_slot(edited, slot) ? slot + CHANNEL_BUILTIN_OFFSET : slot);
+}
+
 #if SETTINGS_ENABLE_SAVE
 /* the working VFO as a channel record (the name kept when the slot had one) */
 static int channel_write(int n)
@@ -1743,20 +1903,26 @@ static int channel_write(int n)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	return CHANNEL_Save((uint16_t)n, &c);
+	uint16_t levels[3];
+	int edited = c.tx && gVfo.tx_slot && gVfo.tx_slot < 4 ? power_levels(levels) : 0;
+	if (c.tx && gVfo.tx_slot && (edited < 0 || RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH))
+		return -1;
+	return CHANNEL_SaveProfile((uint16_t)n, &c, c.tx ? power_record(edited) : 0);
 }
 
 /* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
  * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
  * following the vfo and not the channel". */
-static void channel_keep_as(bool power)
+static bool channel_keep_as(int level)
 {
 #if SETTINGS_ENABLE_SAVE
 	Channel_t c;
 
-	if (!s_mr || s_ch < 0 || !CHANNEL_Load((uint16_t)s_ch, &c))
-		return;
-	if (power) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
+	if (!s_mr || s_ch < 0)
+		return true;
+	if (!CHANNEL_Load((uint16_t)s_ch, &c))
+		return false;
+	if (level >= 0) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
 		c.low_power = gVfo.power == POWER_LOW;
 		if (gVfo.rx_only)
 			c.tx = 0;
@@ -1769,13 +1935,51 @@ static void channel_keep_as(bool power)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	(void)CHANNEL_Save((uint16_t)s_ch, &c);
+	if (level >= 0)
+		return CHANNEL_SaveProfile((uint16_t)s_ch, &c, (uint8_t)level) == 0;
+	return CHANNEL_Save((uint16_t)s_ch, &c) == 0;
 #else
-	(void)power;
+	(void)level;
+	return true;
 #endif
 }
 
-static void channel_keep(void) { channel_keep_as(false); }
+static void channel_keep(void) { channel_keep_as(-1); }
+
+/* The menu and mapped POWER key store the same slot on memory channels.
+ * A VFO selection only lives in that VFO. */
+static const char *power_choose(unsigned slot, bool next)
+{
+	uint16_t levels[3] = {0};
+	int edited = power_levels(levels);
+	if (edited == LEVELS_MULTIPLE)
+		return "MULTIPLE PROFILES";
+	if (edited == LEVELS_INVALID)
+		return "INVALID PROFILE";
+	TxPowerResult_t result = next ? RADIO_NextPower(levels) : RADIO_SelectPower(slot, levels);
+	switch (result) {
+	case TXPOWER_CHANNEL:   return 0;
+	case TXPOWER_SLOT1: case TXPOWER_SLOT2: case TXPOWER_SLOT3: case TXPOWER_MAXIMUM:
+		return channel_keep_as(power_record(edited)) ? 0 : "POWER SAVE FAILED";
+	case TXPOWER_CUSTOM:    return "CHECK TX POWER+";
+	case TXPOWER_MISMATCH:  return "PROFILE LOCKED";
+	case TXPOWER_INVALID:   return "INVALID PROFILE";
+	case TXPOWER_DUPLICATE: return "DUPLICATE PROFILE";
+	default:                return "POWER REFUSED";
+	}
+}
+
+static const char *power_set(int k)
+{
+	if (k >= 3)
+		return power_choose((unsigned)(k - 2), false);
+	if (k < 0 || !RADIO_TXPOWER.apply(0, 0))
+		return "POWER REFUSED";
+	gVfo.rx_only = k == 2;
+	if (k < 2)
+		gVfo.power = k ? POWER_LOW : POWER_HIGH;
+	return channel_keep_as(0) ? 0 : "POWER SAVE FAILED";
+}
 
 /* a name typed: the channel's or the radio's. 0: kept */
 static const char *put_name(int id, const char *v)
@@ -1988,17 +2192,24 @@ static void menu_change(int i, int dir)
 			shift_set(sh);
 		break;
 	}
-	case M_POWER:
-		if (!dir)                        /* the POWER key: HIGH / LOW only */
-			gVfo.power = gVfo.power == POWER_LOW ? POWER_HIGH : POWER_LOW;
+	case M_POWER: {
+		/* Keep the original three setting IDs. Put OFF last when stepping
+		 * through profiles so visiting one does not erase a repeater pair. */
+		static const uint8_t order[] = {0, 1, 3, 4, 5, 6, 2};
+		int n = power_count(), k = power_index();
+		if (!dir)
+			k = gVfo.power == POWER_LOW ? 0 : 1;
+		else if (n == 3)
+			k = (k + n + dir) % n;
 		else {
-			int k = (power_index() + (dir < 0 ? 2 : 1)) % 3;
-			gVfo.rx_only = k == 2;
-			if (k < 2)
-				gVfo.power = k ? POWER_LOW : POWER_HIGH;
+			int i = 0;
+			while (i < n && order[i] != k)
+				i++;
+			k = order[(i + n + dir) % n];
 		}
-		channel_keep_as(true);           /* the channel's own (Sean, 2026-12-03: OFF was gone after leaving it) */
+		s_menu_say = power_set(k);
 		break;
+	}
 #if SETTINGS_ENABLE_SAVE
 	case M_CHSAVE:
 		if (s_ch_pick < 0)
@@ -2015,7 +2226,7 @@ static void draw_menu(void)
 {
 	UiMenu_t m;
 	char b[14];
-	char ver[12];
+	char detail[20];
 	char rng[SEC_TOP][8];                /* 48 bytes on the stack, once per draw: .data and .bss fill the RAM region to its end (__bss_end = 0x22000) */
 	char *p;
 
@@ -2053,7 +2264,7 @@ static void draw_menu(void)
 	} else {
 		const Section_t *sec = &SECTIONS[s_menu_sec];
 		int first = sec_first_num(s_menu_sec);
-		m.title = sec->name;
+		m.title = s_menu_sec == SEC_LEVELS ? "SQL" : sec->name;
 		m.count = (uint8_t)sec_len(s_menu_sec);
 		m.sel = (uint8_t)sec_row(s_menu_sec, s_menu_sel);
 		m.top = UI_MenuTop(m.sel);
@@ -2064,15 +2275,22 @@ static void draw_menu(void)
 			m.hidden[r] = id == M_REGION || id == M_TXLOCK || id == M_PCINST || id == M_BATRST;
 		}
 		m.value = menu_value(s_menu_sel, b);
+		if (s_menu_sec == SEC_LEVELS)
+			m.note = s_menu_sel == M_SQL_GAP ? "MANUAL LEVELS ONLY" : s_menu_edit ? "0 AUTO  1-3 PRESETS" : "ALL CHANNELS";
+		if (s_menu_sel == M_SQL && SQL_Manual(gVfo.squelch)) {
+			copy_text(detail, "CUSTOM ", 8);
+			set_value(&SET_ITEMS[M_SQL_FIRST - M_SET0 + gVfo.squelch - 1], detail + 7);
+			m.note = detail;
+		}
 		if (s_menu_sel >= M_APP0 && menu_app(s_menu_sel)) {   /* the version, small */
 			ModRow_t r;
 			bool mod = MODULES_RowOf(menu_app(s_menu_sel), &r);
 			if (mod && r.ver) {
-				copy_text(ver, "V", 2);
-				p = put_num(ver + 1, r.ver >> 8);
+				copy_text(detail, "V", 2);
+				p = put_num(detail + 1, r.ver >> 8);
 				*p++ = '.';
 				*put_num(p, r.ver & 255u) = 0;
-				m.note = ver;
+				m.note = detail;
 			} else if (!mod)
 				m.note = VERSION_Show();
 		}
@@ -2167,8 +2385,10 @@ static void freq_step(int dir)
 static bool channel_set(int n)
 {
 	Channel_t ch;
+	uint8_t slot;
+	uint16_t levels[3];
 
-	if (n < 0 || !CHANNEL_Load((uint16_t)n, &ch)) {
+	if (n < 0 || !CHANNEL_LoadProfile((uint16_t)n, &ch, &slot)) {
 		RADIO_Beep(400, 120);
 		return false;
 	}
@@ -2184,6 +2404,12 @@ static bool channel_set(int n)
 	gVfo.rx_tone = ch.rx_tone;
 	gVfo.tx_tone = ch.tx_tone;
 	gVfo.power = ch.low_power ? POWER_LOW : POWER_HIGH;
+	if (slot > CHANNEL_BUILTIN_OFFSET)
+		RADIO_LoadPower(&gVfo, slot - CHANNEL_BUILTIN_OFFSET, TXPOWER_Defaults(power_band()));
+	else {
+		int edited = slot && slot < 4 ? power_levels(levels) : 0;
+		RADIO_LoadPower(&gVfo, slot, editor_slot(edited, slot) ? levels : 0);
+	}
 	gVfo.ptt_id = ch.ptt_id;
 	gVfo.narrow = ch.narrow;
 	gVfo.wfm = false;
@@ -2720,7 +2946,6 @@ static bool key_fn(KEY_Code_t k, bool held)
 	case KEY_5: app_open(MODULES_Find(MOD_SPECTRUM)); return true;
 	case KEY_6:
 		key_action(KA_POWER);
-		note(gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH", COLOR_INFO);
 		return true;
 	case KEY_7:                          /* VOX on / off (stock setting 0x3A): F then 7 only, never 7 held, which a
 	                                      * slow 7 typed first did by accident (Sean, 2026-11-27) */
@@ -3200,10 +3425,62 @@ uint8_t *SCRATCH_Get(uint32_t *len)
 	return gScratch;
 }
 
+/* The existing v1 editors preview changes on the chip themselves. Give
+ * the open editor just its own path, then reload on exit. Never scan
+ * external flash in the receiver loop or on each press of PTT. */
+static unsigned voice_editor(const char *name)
+{
+	static const char names[][10] = {"MIC EQ", "RX EQ", "RX TUNER"};
+	for (unsigned i = 0; name && i < 3; i++) {
+		unsigned j = 0;
+		while (names[i][j] && names[i][j] == name[j])
+			j++;
+		if (!names[i][j] && !name[j])
+			return i + 1;
+	}
+	return VOICE_NONE;
+}
+
+static void voice_load(unsigned editing)
+{
+	VoiceProfiles p = {0};
+	unsigned seen = 0;
+	const ShelfApp_t *a;
+	for (int i = 0; gAppsFlashOk && (a = SHELF_App(i)) != 0; i++) {
+		unsigned id = voice_editor(a->name);
+		if (!id || id == editing)
+			continue;
+		bool duplicate = (seen & (1u << id)) != 0;
+		seen |= 1u << id;
+		const AppDef_t *owner = MODULES_Find(a->id);
+		if (id == VOICE_MIC) {
+			if (duplicate || !APPDATA_Record(owner, VOICE_MIC_TAG, &p.mic, sizeof p.mic))
+				p.mic.preset = 0;
+		} else if (id == VOICE_RX) {
+			if (duplicate || !APPDATA_Record(owner, VOICE_RX_TAG, &p.rx, sizeof p.rx))
+				p.rx.preset = 0;
+		} else if (duplicate || !APPDATA_Record(owner, TUNE_TAG, &p.tuner, sizeof p.tuner))
+			p.tuner.preset = 0;
+	}
+	VOICE_Load(&p);
+}
+
+static void voice_edit(const AppDef_t *a, bool opening)
+{
+	unsigned id = a ? voice_editor(a->name) : VOICE_NONE;
+	if (id || (!opening && a == &APP_UPDATE)) {
+		voice_load(opening ? id : VOICE_NONE);
+		RADIO_Apply();
+	}
+}
+
 bool APP_Background(void (*tick)(bool run))
 {
 	const ModHead_t *h = MODULES_HeadOf(s_leaving);
 
+	/* RX EQ 1.0 hands the receiver back when its background request fails. */
+	if (s_leaving && voice_editor(s_leaving->name) == VOICE_RX)
+		return false;
 	if (s_bg || !h || (!s_bg_mode && h->bss_end - (h->data_start & ~3u) > BG_RAM))
 		return false;
 	s_bg = s_leaving;
@@ -3236,6 +3513,7 @@ static void app_leave(const AppDef_t *a)
 	LIGHT_Reset(s_light_on);          /* the flashlight and LEDs off, the backlight as it was (app/light.c) */
 	RF_Reset(a);
 	APPDATA_Reset(a);                    /* its bytes stay in the flash, but not open to it any more (app/appdata.c) */
+	voice_edit(a, false);
 	if (a && s_bg != a)
 		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
@@ -3431,6 +3709,7 @@ static void app_open(const AppDef_t *a)
 	IO_Open(a);                          /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
 	APPDATA_Open(a);                     /* and its own bytes in the flash, if it is on the shelf (app/appdata.c) */
+	voice_edit(a, true);
 	LAUNCH_Opening(a);                   /* a message another app left for it (app/launch.c) */
 	a->enter();
 	{
@@ -3603,6 +3882,9 @@ static void menu_enter(void)
 	case M_BTNMAP:
 		menu_open(SEC_MAP, M_EQ_PRESS);
 		return;
+	case M_LEVELS:
+		menu_open(SEC_LEVELS, SEC_SQL[gVfo.squelch && gVfo.squelch <= SQL_LEVELS ? gVfo.squelch - 1u : 0u]);
+		return;
 	case M_BATRST:
 		s_menu_rst = true;
 		return;
@@ -3762,10 +4044,15 @@ static void menu_delete(void)
 		s_menu_say = "PRESS IT ON THE RADIO";
 		return;
 	}
+	unsigned editor = a ? voice_editor(a->name) : VOICE_NONE;
 	s_menu_say = UPD_Delete(a);
 	if (s_menu_say) {
 		RADIO_Beep(400, 120);
 		return;
+	}
+	if (editor) {
+		voice_load(VOICE_NONE);
+		RADIO_Apply();
 	}
 	s_menu_say = "DELETED";
 	if (!sec_len(s_menu_sec))
@@ -3892,6 +4179,8 @@ static void key_menu(KEY_Code_t k)
 			s_freq_n = 0;
 		} else if (s_menu_sec == SEC_MAP)
 			menu_open(SEC_SYSTEM, M_BTNMAP);
+		else if (s_menu_sec == SEC_LEVELS)
+			menu_open(SEC_CHANNEL, M_LEVELS);
 		else {
 			s_menu_page_sel = (uint8_t)s_menu_sec;
 			s_menu_sec = -1;
@@ -3910,6 +4199,11 @@ static void key_menu(KEY_Code_t k)
 			int r = (sec_row(s_menu_sec, s_menu_sel) + n + dir) % n;
 			s_menu_sel = sec_item(s_menu_sec, r);
 		}
+	} else if (s_menu_edit && s_menu_sec == SEC_LEVELS && s_menu_sel != M_SQL_GAP && d >= 0 && d <= 3) {
+		/* Quick starting points at -122, -117 and -112 dBm. Arrows step by half a dB. */
+		const SetItem_t *it = &SET_ITEMS[s_menu_sel - M_SET0];
+		set_to(it, d ? 17 + 10 * (d - 1) : 0);
+		set_changed(it);
 	} else if (naming() && (k == KEY_STAR || k == KEY_HASH || d >= 0)) {
 		/* keypad letters (ui/textentry.h): digits type, * deletes, # (F) letters <-> numbers */
 		TEXT_Key(&s_name_te, k, SYSTEM_Ms());
@@ -4192,6 +4486,8 @@ static void draw_help(void)
 	UI_HelpBegin(title, s_help_top);
 	if (lines == HELP_MAIN)
 		help_buttons(0);
+	if (s_help_from == SCREEN_MENU && s_menu_sec >= 0 && s_menu_sel == M_POWER)
+		UI_HelpAdd("TX POWER PRESETS\nL/M/H ARE APPROX.\nAND VARY BY RADIO\nP USES HIGH");
 	UI_HelpAdd(lines);
 	UI_HelpAdd(more);
 	if (more)
@@ -4540,11 +4836,14 @@ static void dw_tick(bool busy)
  * way, no PTT or scan), the state goes back into the stock layout and both logs are written; an unchanged log is not
  * written, so held keys and repeats don't wear the flash (Sean, 2026-11-22: save at once, not 3 s later). A side in channel mode keeps its stock VFO
  * record: only the work-mode bit says it is in channel mode (the channel number is not known to us yet). */
-static bool     s_save_due;
+/* SAVE_KEY is the automatic save for the key being dispatched. A temporary
+ * action can drop that request without losing an earlier settings change. */
+enum { SAVE_NONE, SAVE_KEY, SAVE_DUE };
+static uint8_t s_save_due;
 
 static void save_now(void)
 {
-	s_save_due = false;
+	s_save_due = SAVE_NONE;
 	bool mode_ok = mode_save();          /* private choices must reach flash before the stock fallback */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
@@ -4596,6 +4895,8 @@ static void save_now(void)
 		}
 	}
 	int rs = s_xf_ok && mode_ok ? SETTINGS_SaveSettings() : -1;
+	if (sql_save())
+		rs = -1;
 	int rv = s_xf_ok && gStock.have_vfo ? SETTINGS_SaveVfos() : 0;
 	if (rs || rv) {
 		/* "SAVE FAIL S1 V0 E5 ST1C": which log failed, the flash driver's reason (extflash.h), status register */
@@ -4618,6 +4919,8 @@ static void save_now(void)
 
 static void save_tick(bool busy)
 {
+	if (s_screen == SCREEN_MENU && s_menu_edit && (s_menu_sec == SEC_LEVELS || s_menu_sel == M_TX_LIGHT))
+		return;                         /* one write after the user finishes adjusting a level */
 	if (!s_save_due || busy || s_hold_saves || s_key_held != KEY_INVALID)
 		return;
 	save_now();
@@ -4625,7 +4928,7 @@ static void save_tick(bool busy)
 
 static void save_soon(void)
 {
-	s_save_due = true;
+	s_save_due = SAVE_DUE;
 }
 #endif
 
@@ -4681,6 +4984,7 @@ void APP_Init(void)
 	gAppsFlashOk = s_xf_ok;
 	if (gAppsFlashOk) {
 		mode_load();
+		sql_load();
 		batcal_load();
 		HOME_Load();
 	}
@@ -4691,6 +4995,8 @@ void APP_Init(void)
 		NAME_Load();
 	}
 	BK4819_Filters();                    /* once: NRFB's per-radio filter sets, from the calibration just read */
+	if (!s_home_skip)
+		voice_load(VOICE_NONE);
 	ADC_Init();
 	BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
 	RADIO_Init();
@@ -4791,8 +5097,19 @@ static bool tx_busy_locked(void)
 #define EQ_HOLD_MS   500u
 #define EQ_DOUBLE_MS 300u
 
+static const char *power_shortcut(void)
+{
+	static const char *const message[] = { 0, "POWER L", "POWER M", "POWER H", "POWER P" };
+	if (gVfo.rx_only)
+		return "RX ONLY CHANNEL";
+	const char *why = power_choose(0, true);
+	return why ? why : message[gVfo.tx_slot <= 4 ? gVfo.tx_slot : 0];
+}
+
 static void key_action(uint8_t a)
 {
+	const char *profile = 0;
+
 	switch (a) {
 	case KA_MONITOR: RADIO_Monitor(!RADIO_MonitorOn()); break;
 	case KA_TEMP_SKIP: temp_skip(); break;
@@ -4806,7 +5123,14 @@ static void key_action(uint8_t a)
 	case KA_VM:    key_main(KEY_ACT_VM); break;
 	case KA_BW:    key_main(KEY_ACT_BW); break;
 	case KA_LAMP:  lamp_step(); break;
-	case KA_POWER: menu_change(M_POWER, 0); RADIO_Apply(); break;
+	case KA_POWER:
+		profile = power_shortcut();
+		if (!profile) {
+			menu_change(M_POWER, 0);
+			RADIO_Apply();
+		}
+		note(profile ? profile : gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH", COLOR_INFO);
+		break;
 	case KA_DW:    menu_change(M_DW, 0); break;
 	case KA_LOCK:
 		gStock.raw[SET_KEY_LOCK] = 1;
@@ -4862,7 +5186,10 @@ static void key_action(uint8_t a)
 	light_wake();
 	changed();
 #if SETTINGS_ENABLE_SAVE
-	save_soon();
+	if (!profile)
+		save_soon();
+	else if (s_save_due == SAVE_KEY)
+		s_save_due = SAVE_NONE;          /* keep the profile message on key release */
 #endif
 }
 
@@ -5083,6 +5410,7 @@ static void sleep_enter(void)
 	LIGHT_Reset(s_light_on);          /* the lights, and the backlight as it was (app/light.c) */
 		RF_Reset(s_app);
 		APPDATA_Reset(s_app);
+		voice_edit(s_app, false);
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
@@ -5624,6 +5952,7 @@ static void call_tick(bool ptt)
 	IO_Open(s_app);                      /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(s_app);                      /* and the radio, if it declares APP_RF (app/rf.c) */
 	APPDATA_Open(s_app);                 /* and its own bytes again (app/appdata.c) */
+	voice_edit(s_app, true);
 	s_app->enter();
 	s_redraw = true;
 }
@@ -5892,10 +6221,11 @@ void APP_Tick(void)
 			side_switch();
 			s_tx_swapped = !s_tx_swapped;
 		}
-		light_wake();
 		gTotTx.tot_hit = false;
 		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
-		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartTx();
+		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartVoice();
+		BACKLIGHT_TxLimit(RADIO_State() == RADIO_TX ? s_tx_light : 0);
+		light_wake();
 		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
 		else {
@@ -5988,7 +6318,7 @@ void APP_Tick(void)
 		                         RADIO_State() == RADIO_TX, APP_TICK_MS);
 		if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
 			dw_end();
-			RADIO_StartTx();
+			RADIO_StartVoice();
 			if (DEBUG_ON)
 				note("TX BY VOX", COLOR_WARN);
 		} else if (v == VOX_STOP)
@@ -5996,6 +6326,7 @@ void APP_Tick(void)
 	}
 #endif
 	BT_Quiet(RADIO_State() == RADIO_TX);   /* the Bluetooth chip's advertising is heard in the transmitted audio */
+	BACKLIGHT_TxLimit(RADIO_State() == RADIO_TX ? s_tx_light : 0);
 	/* the microphone meter on the bottom line, after the MIC GAIN: the BK4819's voice amplitude (REG_64, which the UV-K5
 	 * firmware also reads for its transmit bar), on a log scale: 6 dB a segment from 8, a quarter segment a step, kept at
 	 * its peak and let fall by a step a tick. Not measured on a radio: the scale is a guess. */
@@ -6172,8 +6503,8 @@ void APP_Tick(void)
 		light_wake();
 	}
 #if SETTINGS_ENABLE_SAVE
-	if (k != KEY_INVALID)
-		save_soon();
+	if (k != KEY_INVALID && !s_save_due)
+		s_save_due = SAVE_KEY;
 	if (s_fm_wait && (s_fm_wait = s_fm_wait > APP_TICK_MS ? (uint16_t)(s_fm_wait - APP_TICK_MS) : 0) == 0)
 		save_soon();                     /* the FM station has settled */
 	save_tick(ptt || s_tx_swapped || s_peek || s_tscan || SCAN_Active() || s_entry_len);
@@ -6264,6 +6595,8 @@ void APP_Tick(void)
 	{
 		bool saving = false;
 #if SETTINGS_ENABLE_SAVE
+		if (s_save_due == SAVE_KEY)
+			save_soon();                 /* keep this key's request over the next tick */
 		saving = s_save_due;             /* a change still to be written: stay awake until it is */
 #endif
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
@@ -6289,6 +6622,7 @@ void APP_Tick(void)
 	LIGHT_Reset(s_light_on);          /* the lights, and the backlight as it was (app/light.c) */
 		RF_Reset(s_app);
 		APPDATA_Reset(s_app);
+		voice_edit(s_app, false);
 		s_paused = true;
 		s_pause_ms = 0;
 		if (s_asleep)
@@ -6361,7 +6695,7 @@ static const Extra_t EXTRA[] = {
 static bool is_setting(int id)           /* a menu row that is a value to change, now */
 {
 	switch (id) {
-	case M_SCAN: case M_TSCAN: case M_CHSAVE: case M_CHDEL: case M_SLEEPNOW: case M_TASKS: case M_BTNMAP: case M_ABOUT:
+	case M_SCAN: case M_TSCAN: case M_CHSAVE: case M_CHDEL: case M_SLEEPNOW: case M_TASKS: case M_BTNMAP: case M_LEVELS: case M_ABOUT:
 #if KEYTEST_ENABLE
 	case M_KEYTEST:
 #endif
@@ -6504,7 +6838,7 @@ static int list_info(int id, int *at)
 	case M_RXTONE:   *at = TONE_Index(gVfo.rx_tone); return TONE_INDEXES;
 	case M_TXTONE:   *at = TONE_Index(gVfo.tx_tone); return TONE_INDEXES;
 	case M_SHIFT:    *at = gVfo.rx_only ? -1 : vfo_shift() > 0 ? 1 : vfo_shift() < 0 ? 2 : 0; return 3;
-	case M_POWER:    *at = power_index(); return 3;
+	case M_POWER:    *at = power_index(); return power_count();
 	case M_SCANADD: {
 		Channel_t c;
 		*at = s_ch >= 0 && CHANNEL_Load((uint16_t)s_ch, &c) && c.scan;
@@ -6635,6 +6969,7 @@ static const char *put_list(int id, int k)
 		return 0;
 	}
 	switch (id) {
+	case M_POWER:  return power_set(k);
 	case M_HOME:   HOME_Set(HOME_IdAt(k)); s_home_skip = false; return 0;
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
 	case M_TXTONE: gVfo.tx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
@@ -6762,7 +7097,8 @@ static const char *set_put(int id, const char *v, bool by_app)
 		return "the radio is scanning";
 	if (s_entry_len || (s_screen == SCREEN_MENU && s_menu_edit))
 		return "typing on the radio";
-	if (!by_app && s_screen == SCREEN_APP && !home_open() && (id < M_SET0 || id >= M_APP0 || id == M_REGION || id == M_TXLOCK))
+	if (!by_app && s_screen == SCREEN_APP && !home_open() && (id < M_SET0 || id >= M_APP0 || id == M_REGION || id == M_TXLOCK
+	                                                         || (id >= M_SQL_FIRST && id <= M_SQL_GAP)))
 		return "an app is open";   /* it has the VFO, or keeps its own copy */
 	sleep_wake();
 	dw_end();

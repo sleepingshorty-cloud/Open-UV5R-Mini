@@ -37,6 +37,8 @@ uint8_t gBacklightLevel;
 
 #define NO_APP 0xFFu
 static uint8_t s_app = NO_APP;           /* the open app's level, or the setting's */
+static uint8_t s_tx_limit;
+static bool s_requested;                 /* the timer or app can switch off even while TX has blanked PB7 */
 
 static uint32_t percent(void) { return s_app != NO_APP ? s_app : PERCENT[gBacklightLevel & 3u]; }
 static uint32_t duty_ticks(void) { return PERIOD * percent() / 100u; }
@@ -78,6 +80,11 @@ static void pwm_stop(void)
 
 static void drive(uint32_t ticks)
 {
+	if (s_tx_limit) {
+		uint32_t cap = s_tx_limit == BACKLIGHT_LEVELS ? 0u : PERIOD * PERCENT[s_tx_limit] / 100u;
+		if (ticks > cap)
+			ticks = cap;
+	}
 	if (ticks == 0u || ticks >= PERIOD) {
 		pwm_stop();
 		GPIO_ConfigOutput(PIN_LCD_BACKLIGHT, ticks != 0u);
@@ -107,8 +114,22 @@ static void drive(uint32_t ticks)
 
 void BACKLIGHT_Set(bool on)
 {
+	s_requested = on;
 	s_fade = 0;
 	drive(!on ? 0u : CRASH_Safe() ? PERIOD : duty_ticks());
+}
+
+void BACKLIGHT_TxLimit(uint8_t level)
+{
+	if (level > BACKLIGHT_LEVELS || (level && CRASH_Safe()))
+		level = 0;
+	if (level == s_tx_limit)
+		return;
+	s_tx_limit = level;
+	if (s_fade)
+		drive(s_fade_from * s_fade / FADE_MS);
+	else if (s_requested)
+		BACKLIGHT_Set(true);
 }
 
 void BACKLIGHT_FadeOut(void)
@@ -129,6 +150,8 @@ void BACKLIGHT_Refresh(uint16_t ms)
 {
 	if (s_fade) {
 		s_fade = s_fade > ms ? (uint16_t)(s_fade - ms) : 0u;
+		if (!s_fade)
+			s_requested = false;
 		drive(s_fade_from * s_fade / FADE_MS);
 	} else if (pwm_configured() || lit())
 		BACKLIGHT_Set(true);

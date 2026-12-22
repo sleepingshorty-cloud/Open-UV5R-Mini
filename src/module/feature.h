@@ -29,6 +29,7 @@
 #define SYS_FEATURE_ZONE 10u          /* app/zone.h: ZoneFeature_t, revision ZONE_FEATURE_REV */
 #define SYS_FEATURE_THEME 11u         /* ui/theme.h: ThemeFeature_t, revision THEME_FEATURE_REV */
 #define SYS_FEATURE_MENU 12u         /* app/menu.h: MenuFeature_t, revision MENU_FEATURE_REV */
+#define SYS_FEATURE_TXPOWER 54552u    /* radio/txpower.h: TxPowerFeature_t, TX POWER+ 1.1 uses 0xD518 */
 
 /* The table for id, or NULL: no such feature, or its revision is older than min_rev. */
 const void *SYS_Feature(uint16_t id, uint16_t min_rev);

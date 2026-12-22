@@ -24,6 +24,7 @@ def main():
               (['-DKIND_NRFB'] if kind == 'nrfb' else []) + [
                         '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', os.path.join(ROOT, 'src'),
                         os.path.join(ROOT, 'tests', 'radio_host.c'), os.path.join(ROOT, 'src', 'radio', 'radio.c'),
+                        os.path.join(ROOT, 'src', 'radio', 'voice.c'),
                         os.path.join(ROOT, 'src', 'radio', 'txlock.c'), os.path.join(ROOT, 'src', 'variant', kind + '.c'),
                         os.path.join(ROOT, 'src', 'store', 'calib.c'), os.path.join(ROOT, 'src', 'store', 'channels.c'),
                         os.path.join(ROOT, 'src', 'radio', 'tones.c'), os.path.join(ROOT, 'src', 'app', 'battery.c'),
