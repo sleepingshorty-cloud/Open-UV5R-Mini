@@ -39,6 +39,8 @@ Use desktop Chrome or Edge with a K1 programming cable. The browser builds the f
 
 On an **original NRFB V0.05, HW V1.7**, the flasher can offer **Retry with recovery** when a checked Open build fails with 0x88 after all 960 blocks. Leave the radio powered and connected. One click authorizes one recovery attempt with the same files and cable port. Close dismisses the offer. If the failure happened earlier, see the [manual recovery option in step 4](docs/NRFB05-RECOVERY.md#browser). The workaround changes verification coverage and leaves the retained resources in place.
 
+**Check the cable first** adds an optional [link test before recovery](docs/NRFB05-RECOVERY.md#optional-cable-check-in-the-browser). It takes about 2–5 minutes. A failed or cancelled check stops before any firmware data is sent. This browser test has only run in simulation.
+
 ## Feedback and development
 
 If you tested a proposed change, share a short result on the relevant upstream pull request. Mention that you used this combined fork and include the build ID.
