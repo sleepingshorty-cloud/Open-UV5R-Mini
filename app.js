@@ -527,13 +527,14 @@ async function recoveryOffer(link, original) {
       'One experimental retry rewrites the firmware using the same files and port. The loader checks the application ' +
       'but skips the last 436 bytes sent and the retained resources. Recovery can fail.',
     label: 'Retry with recovery',
-    run() {
+    option: 'Check the cable first (optional, 2–5 min). A failed check stops recovery.',
+    run(checkCable) {
       if (!matches() || !flashAllowed()) {
         working.begin('Recovery');
         working.end('The connection or selection changed. Nothing sent. Save the log and check the radio.', 'bad');
         return;
       }
-      startFlash(true, { port: link.port, signals: link.signals, image });
+      startFlash(true, { port: link.port, signals: link.signals, image, checkCable });
     },
   };
 }
@@ -541,6 +542,8 @@ async function startFlash(recovery, retry = null) {
   if (!flashAllowed()) return;
   if (recovery && !retry && (!canRecover() || !$('ack-recovery').checked ||
       !confirm('Experimental recovery writes firmware. Confirm original NRFB V0.05 HW V1.7, a previous full 960-block failure with 0x88, and a waiting loader. Continue?'))) return;
+  const checkCable = recovery && (retry ? retry.checkCable : $('check-cable').checked);
+  $('check-cable').checked = false;
   const {img, stock, patch} = state;
   const original = { img, stock, patch, source: state.source, disconnected: false };
   const onDisconnect = () => { original.disconnected = true; };
@@ -570,8 +573,13 @@ async function startFlash(recovery, retry = null) {
     link.recovery = recovery;
     if (recovery) link.report = line => state.trace.push(line);
     await link.open(APP_BAUD);
+    if (checkCable) {
+      working.say('Checking the cable at 9600 baud. Keep this tab visible. Recovery starts if the check passes.');
+      working.cancelCheck(() => { state.cancel = true; });
+    }
     const [ok, text, fullVerificationFailure] = await flashRadio(link, image, {
-      recovery,
+      recovery, checkCable,
+      checked: () => { working.cancelCheck(null); working.say('Cable check passed. Starting recovery.'); },
       log: show, progress: p => { $('progress').value = p; working.progress(p, 1); }, cancelled: () => state.cancel,
       trace: l => state.trace.push(l),
       updateKey: document.querySelector('input[name=hw]:checked')?.value === 'other' ? 'PTT-B' : 'PTT-A',
@@ -660,7 +668,12 @@ function refresh() {
   $('b-dl-bin').disabled = !state.bin;
   $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
   $('recovery').hidden = state.variant !== 'nrfb05';
-  if (!canRecover() || !state.img || state.img !== state.confirmedImage) $('ack-recovery').checked = false;
+  if (!canRecover() || !state.img || state.img !== state.confirmedImage) {
+    $('ack-recovery').checked = false;
+    $('check-cable').checked = false;
+  }
+  $('check-cable').disabled = state.flashing || !$('ack-recovery').checked;
+  if ($('check-cable').disabled) $('check-cable').checked = false;
   state.confirmedImage = state.img;
   $('b-flash').disabled = !flashAllowed() || $('ack-recovery').checked;
   $('b-recovery').disabled = !flashAllowed() || !canRecover() || !$('ack-recovery').checked;

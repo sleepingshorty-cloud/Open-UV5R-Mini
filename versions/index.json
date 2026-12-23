@@ -1,7 +1,7 @@
 {
  "repo": "sleepingshorty-cloud/Open-UV5R-Mini",
- "head": "c1026dec779805cc00d6d07a169acd23402d71e7",
- "built": "c1026de",
+ "head": "1bcc2104e269540d4f7be60322d97bf46baeaa4b",
+ "built": "1bcc210",
  "toolchain": "9269a36c",
  "toolchains": [
   "9269a36c"
@@ -12,10 +12,10 @@
  ],
  "commits": [
   {
-   "sha": "c1026dec779805cc00d6d07a169acd23402d71e7",
-   "date": "2026-12-22",
-   "time": 1797942181,
-   "subject": "flasher: ask users to acknowledge the risk of hardware recovery",
+   "sha": "1bcc2104e269540d4f7be60322d97bf46baeaa4b",
+   "date": "2026-12-23",
+   "time": 1798054075,
+   "subject": "web: check the waiting NRFB V0.05 loader link before recovery on request",
    "branches": [
     "main"
    ],
@@ -23,7 +23,7 @@
     "main"
    ],
    "switches": 24,
-   "fw": "e7192acc220079b2"
+   "fw": "e92856ce136f04e7"
   }
  ]
 }
