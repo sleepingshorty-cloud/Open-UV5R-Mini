@@ -443,7 +443,7 @@ class SerialLink:
 
     def __init__(self, port):
         import serial
-        self.s = serial.serial_for_url(port, baudrate=APP_BAUD, timeout=0.05)
+        self.s = serial.serial_for_url(port, baudrate=APP_BAUD, timeout=0)
         for attr in ('dtr', 'rts'):
             try:
                 setattr(self.s, attr, False)
@@ -451,14 +451,15 @@ class SerialLink:
                 pass
 
     def read(self, timeout):
-        self.s.timeout = timeout
-        # Wait for the first byte only. Asking for 4096 bytes holds a complete
-        # 15-byte request until timeout. FrameParser keeps partial requests.
-        first = self.s.read(1)
-        if not first:
-            return first
-        n = min(4095, self.s.in_waiting)
-        return first + self.s.read(n) if n else first
+        # On Windows changing pySerial's timeout reconfigures the port during a
+        # transfer (PL2303 report in #85). Keep it nonblocking, even for polls.
+        deadline = time.monotonic() + timeout
+        while True:
+            data = self.s.read(4096)
+            remaining = deadline - time.monotonic()
+            if data or remaining <= 0:
+                return data
+            time.sleep(min(remaining, 0.001))
 
     def write(self, b):
         if CHUNK_GAP and self.s.baudrate > APP_BAUD:
@@ -866,8 +867,7 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
         globals()['LOADER_BAUD'] = APP_BAUD
         phase, touched = 'loader', True
         send(CMD_BAUD, struct.pack('<I', LOADER_BAUD))
-        link.set_baud(LOADER_BAUD)
-        rate = LOADER_BAUD
+        # Already at 9600. Reopening the port here can discard the next hello.
         pending = []
     else:
         log('Pinging the radio (hold PTT-A and = while switching on, release at UPDATE...)')
